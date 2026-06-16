@@ -81,12 +81,38 @@ enum ImageProcessor {
         return ciContext.createCGImage(output, from: ci.extent)
     }
 
-    /// Desaturate to greyscale using CIColorControls.
-    static func desaturateImage(_ image: CGImage) -> CGImage? {
+    /// Blend toward greyscale. amount=0 = no change, amount=1 = full grey.
+    static func applyGrayscale(_ image: CGImage, amount: Double) -> CGImage? {
+        guard amount > 0 else { return image }
         let ci = CIImage(cgImage: image)
         guard let filter = CIFilter(name: "CIColorControls") else { return nil }
-        filter.setValue(ci,  forKey: kCIInputImageKey)
-        filter.setValue(0.0, forKey: kCIInputSaturationKey)
+        filter.setValue(ci,                        forKey: kCIInputImageKey)
+        filter.setValue(1.0 - Float(amount),       forKey: kCIInputSaturationKey)
+        guard let output = filter.outputImage else { return nil }
+        return ciContext.createCGImage(output, from: ci.extent)
+    }
+
+    /// Apply sepia tone. amount=0 = no change, amount=1 = full sepia.
+    static func applySepia(_ image: CGImage, amount: Double) -> CGImage? {
+        guard amount > 0 else { return image }
+        let ci = CIImage(cgImage: image)
+        guard let filter = CIFilter(name: "CISepiaTone") else { return nil }
+        filter.setValue(ci,            forKey: kCIInputImageKey)
+        filter.setValue(Float(amount), forKey: kCIInputIntensityKey)
+        guard let output = filter.outputImage else { return nil }
+        return ciContext.createCGImage(output, from: ci.extent)
+    }
+
+    /// Scale individual RGB channels. 1.0 = unchanged, 0 = none of that channel, 2.0 = double.
+    static func applyRGB(_ image: CGImage, red: Double, green: Double, blue: Double) -> CGImage? {
+        guard red != 1.0 || green != 1.0 || blue != 1.0 else { return image }
+        let ci = CIImage(cgImage: image)
+        guard let filter = CIFilter(name: "CIColorMatrix") else { return nil }
+        filter.setValue(ci, forKey: kCIInputImageKey)
+        filter.setValue(CIVector(x: CGFloat(red),   y: 0, z: 0, w: 0), forKey: "inputRVector")
+        filter.setValue(CIVector(x: 0, y: CGFloat(green), z: 0, w: 0), forKey: "inputGVector")
+        filter.setValue(CIVector(x: 0, y: 0, z: CGFloat(blue),  w: 0), forKey: "inputBVector")
+        filter.setValue(CIVector(x: 0, y: 0, z: 0,              w: 1), forKey: "inputAVector")
         guard let output = filter.outputImage else { return nil }
         return ciContext.createCGImage(output, from: ci.extent)
     }

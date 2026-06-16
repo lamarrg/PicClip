@@ -18,7 +18,11 @@ final class AppModel: ObservableObject {
 
     // Effects
     @Published var sharpenAmount: Double = 0       // 0 = off, 0...1
-    @Published var desaturate: Bool = false
+    @Published var grayscaleAmount: Double = 0     // 0 = full color, 1 = full gray
+    @Published var sepiaAmount: Double = 0         // 0 = off, 1 = full sepia
+    @Published var redMultiplier: Double = 1.0     // 0...2, 1 = unchanged
+    @Published var greenMultiplier: Double = 1.0
+    @Published var blueMultiplier: Double = 1.0
 
     // Export
     @Published var exportFormat: ExportFormat = .jpeg
@@ -34,7 +38,11 @@ final class AppModel: ObservableObject {
         flipVertical = false
         scaleFactor = 1.0
         sharpenAmount = 0
-        desaturate = false
+        grayscaleAmount = 0
+        sepiaAmount = 0
+        redMultiplier = 1.0
+        greenMultiplier = 1.0
+        blueMultiplier = 1.0
     }
 }
 

@@ -63,11 +63,46 @@ struct ToolbarView: View {
                     .font(.caption)
             }
 
-            Toggle(isOn: $model.desaturate) {
-                Image(systemName: "circle.lefthalf.filled")
+            Divider().frame(height: 24)
+
+            Text("Grayscale")
+                .foregroundStyle(.secondary)
+                .font(.caption)
+
+            Slider(value: $model.grayscaleAmount, in: 0...1)
+                .frame(width: 80)
+                .help("Grayscale (0 = color, 1 = full gray)")
+
+            Divider().frame(height: 24)
+
+            Text("Sepia")
+                .foregroundStyle(.secondary)
+                .font(.caption)
+
+            Slider(value: $model.sepiaAmount, in: 0...1)
+                .frame(width: 80)
+                .help("Sepia intensity")
+
+            Divider().frame(height: 24)
+
+            Text("RGB")
+                .foregroundStyle(.secondary)
+                .font(.caption)
+
+            HStack(spacing: 4) {
+                Text("R").font(.caption2).foregroundStyle(.red)
+                Slider(value: $model.redMultiplier, in: 0...2)
+                    .frame(width: 60)
+                    .help("Red channel (1 = unchanged)")
+                Text("G").font(.caption2).foregroundStyle(.green)
+                Slider(value: $model.greenMultiplier, in: 0...2)
+                    .frame(width: 60)
+                    .help("Green channel (1 = unchanged)")
+                Text("B").font(.caption2).foregroundStyle(.blue)
+                Slider(value: $model.blueMultiplier, in: 0...2)
+                    .frame(width: 60)
+                    .help("Blue channel (1 = unchanged)")
             }
-            .toggleStyle(.button)
-            .help("Desaturate (greyscale)")
 
             Spacer()
         }

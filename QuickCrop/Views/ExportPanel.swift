@@ -91,8 +91,14 @@ struct ExportPanel: View {
                 if model.sharpenAmount > 0 {
                     img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
                 }
-                if model.desaturate {
-                    img = ImageProcessor.desaturateImage(img) ?? img
+                img = ImageProcessor.applyRGB(img, red: model.redMultiplier,
+                                              green: model.greenMultiplier,
+                                              blue: model.blueMultiplier) ?? img
+                if model.grayscaleAmount > 0 {
+                    img = ImageProcessor.applyGrayscale(img, amount: model.grayscaleAmount) ?? img
+                }
+                if model.sepiaAmount > 0 {
+                    img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
                 }
 
                 let data: Data
@@ -132,8 +138,14 @@ struct ExportPanel: View {
         if model.sharpenAmount > 0 {
             img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
         }
-        if model.desaturate {
-            img = ImageProcessor.desaturateImage(img) ?? img
+        img = ImageProcessor.applyRGB(img, red: model.redMultiplier,
+                                      green: model.greenMultiplier,
+                                      blue: model.blueMultiplier) ?? img
+        if model.grayscaleAmount > 0 {
+            img = ImageProcessor.applyGrayscale(img, amount: model.grayscaleAmount) ?? img
+        }
+        if model.sepiaAmount > 0 {
+            img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
         }
         let data = try? ImageExporter.encode(img, format: model.exportFormat,
                                              quality: model.jpegQuality,
@@ -174,8 +186,14 @@ struct DragToExportButton: NSViewRepresentable {
         if model.sharpenAmount > 0 {
             img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
         }
-        if model.desaturate {
-            img = ImageProcessor.desaturateImage(img) ?? img
+        img = ImageProcessor.applyRGB(img, red: model.redMultiplier,
+                                      green: model.greenMultiplier,
+                                      blue: model.blueMultiplier) ?? img
+        if model.grayscaleAmount > 0 {
+            img = ImageProcessor.applyGrayscale(img, amount: model.grayscaleAmount) ?? img
+        }
+        if model.sepiaAmount > 0 {
+            img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
         }
         let data = try? ImageExporter.encode(img, format: model.exportFormat,
                                              quality: model.jpegQuality,

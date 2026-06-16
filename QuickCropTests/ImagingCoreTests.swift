@@ -170,9 +170,37 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(result?.height, source.height)
     }
 
-    func testDesaturateImage_returnsImage() {
+    func testGrayscaleImage_fullAmount_returnsImage() {
         let source = Self.makeTestImage()
-        let result = ImageProcessor.desaturateImage(source)
+        let result = ImageProcessor.applyGrayscale(source, amount: 1.0)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width,  source.width)
+        XCTAssertEqual(result?.height, source.height)
+    }
+
+    func testGrayscaleImage_zeroAmount_returnsOriginal() {
+        let source = Self.makeTestImage()
+        let result = ImageProcessor.applyGrayscale(source, amount: 0)
+        XCTAssertNotNil(result)
+    }
+
+    func testSepiaImage_returnsImage() {
+        let source = Self.makeTestImage()
+        let result = ImageProcessor.applySepia(source, amount: 0.8)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width,  source.width)
+        XCTAssertEqual(result?.height, source.height)
+    }
+
+    func testRGBImage_identity_returnsOriginal() {
+        let source = Self.makeTestImage()
+        let result = ImageProcessor.applyRGB(source, red: 1.0, green: 1.0, blue: 1.0)
+        XCTAssertNotNil(result)
+    }
+
+    func testRGBImage_channelScale_returnsImage() {
+        let source = Self.makeTestImage()
+        let result = ImageProcessor.applyRGB(source, red: 1.5, green: 0.5, blue: 0.8)
         XCTAssertNotNil(result)
         XCTAssertEqual(result?.width,  source.width)
         XCTAssertEqual(result?.height, source.height)
