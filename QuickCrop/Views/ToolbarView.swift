@@ -50,7 +50,7 @@ struct ToolbarView: View {
             Divider().frame(height: 24)
 
             // Effects
-            Text("Effects")
+            Text("Sharpen")
                 .foregroundStyle(.secondary)
                 .font(.caption)
 
