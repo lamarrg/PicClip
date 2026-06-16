@@ -1,0 +1,54 @@
+name: QuickCrop
+options:
+  bundleIdPrefix: com.personal
+  deploymentTarget:
+    macOS: "13.0"
+  defaultConfig: Debug
+configs:
+  Debug: debug
+  Release: release
+schemes:
+  QuickCrop:
+    build:
+      targets:
+        QuickCrop: all
+        QuickCropTests: [testing]
+    test:
+      targets:
+        - QuickCropTests
+    run:
+      config: Debug
+    archive:
+      config: Release
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: NO
+targets:
+  QuickCrop:
+    type: application
+    platform: macOS
+    sources:
+      - path: QuickCrop
+        excludes:
+          - "**/*.md"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.quickcrop
+        INFOPLIST_FILE: QuickCrop/Info.plist
+        ENABLE_TESTABILITY: YES
+  QuickCropTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - QuickCropTests
+    dependencies:
+      - target: QuickCrop
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.quickcroptests
+        INFOPLIST_FILE: QuickCropTests/Info.plist
