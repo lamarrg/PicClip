@@ -27,5 +27,195 @@ final class ImagingCoreTests: XCTestCase {
         )!
     }
 
-    func testSanity() { XCTAssertTrue(true) }
+    // MARK: - ViewGeometry
+
+    func testImageRect_landscapeImageInPortraitView() {
+        let rect = ViewGeometry.imageRect(
+            forImageSize: CGSize(width: 200, height: 100),
+            in: CGSize(width: 100, height: 150)
+        )
+        // scale = 100/200 = 0.5; height = 50; offsetY = (150-50)/2 = 50
+        XCTAssertEqual(rect.origin.x, 0,   accuracy: 0.01)
+        XCTAssertEqual(rect.origin.y, 50,  accuracy: 0.01)
+        XCTAssertEqual(rect.width,  100,   accuracy: 0.01)
+        XCTAssertEqual(rect.height,  50,   accuracy: 0.01)
+    }
+
+    func testImageRect_portraitImageInLandscapeView() {
+        let rect = ViewGeometry.imageRect(
+            forImageSize: CGSize(width: 100, height: 200),
+            in: CGSize(width: 300, height: 200)
+        )
+        // imageAspect=0.5 < viewAspect=1.5 → scale = 200/200 = 1.0
+        // width = 100, offsetX = (300-100)/2 = 100
+        XCTAssertEqual(rect.origin.x, 100, accuracy: 0.01)
+        XCTAssertEqual(rect.origin.y, 0,   accuracy: 0.01)
+        XCTAssertEqual(rect.width,  100,   accuracy: 0.01)
+        XCTAssertEqual(rect.height, 200,   accuracy: 0.01)
+    }
+
+    func testViewRectToCrop_roundTrip() {
+        let imageRect  = CGRect(x: 50, y: 25, width: 200, height: 100)
+        let normalized = CGRect(x: 0.1, y: 0.2, width: 0.6, height: 0.5)
+        let viewRect   = ViewGeometry.cropRectToView(normalized, imageRect: imageRect)
+        let back       = ViewGeometry.viewRectToCrop(viewRect, imageRect: imageRect)
+        XCTAssertEqual(back.minX,   normalized.minX,   accuracy: 0.001)
+        XCTAssertEqual(back.minY,   normalized.minY,   accuracy: 0.001)
+        XCTAssertEqual(back.width,  normalized.width,  accuracy: 0.001)
+        XCTAssertEqual(back.height, normalized.height, accuracy: 0.001)
+    }
+
+    // MARK: - ImageProcessor.cropImage
+
+    func testCropImage_centerQuarter() {
+        let source  = Self.makeTestImage(width: 100, height: 100)
+        let cropped = ImageProcessor.cropImage(source, to: CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5))
+        XCTAssertNotNil(cropped)
+        XCTAssertEqual(cropped?.width,  50)
+        XCTAssertEqual(cropped?.height, 50)
+    }
+
+    func testCropImage_fullRect_returnsSameSize() {
+        let source  = Self.makeTestImage(width: 200, height: 150)
+        let cropped = ImageProcessor.cropImage(source, to: CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertNotNil(cropped)
+        XCTAssertEqual(cropped?.width,  200)
+        XCTAssertEqual(cropped?.height, 150)
+    }
+
+    func testCropImage_topLeftQuarter() {
+        let source  = Self.makeTestImage(width: 80, height: 60)
+        let cropped = ImageProcessor.cropImage(source, to: CGRect(x: 0, y: 0, width: 0.5, height: 0.5))
+        XCTAssertEqual(cropped?.width,  40)
+        XCTAssertEqual(cropped?.height, 30)
+    }
+
+    // MARK: - ImageProcessor.rotateImage (added M5 — fails until then)
+
+    func testRotateImage_90degrees_swapsDimensions() {
+        let source  = Self.makeTestImage(width: 100, height: 60)
+        let rotated = ImageProcessor.rotateImage(source, degrees: 90)
+        XCTAssertNotNil(rotated)
+        XCTAssertEqual(rotated?.width,  60)
+        XCTAssertEqual(rotated?.height, 100)
+    }
+
+    func testRotateImage_0degrees_returnsSameSize() {
+        let source  = Self.makeTestImage(width: 100, height: 60)
+        let rotated = ImageProcessor.rotateImage(source, degrees: 0)
+        XCTAssertNotNil(rotated)
+        XCTAssertEqual(rotated?.width,  100)
+        XCTAssertEqual(rotated?.height, 60)
+    }
+
+    // MARK: - ImageProcessor.flipImage (added M5)
+
+    func testFlipImage_horizontal_sameSize() {
+        let source  = Self.makeTestImage(width: 100, height: 60)
+        let flipped = ImageProcessor.flipImage(source, horizontal: true, vertical: false)
+        XCTAssertNotNil(flipped)
+        XCTAssertEqual(flipped?.width,  100)
+        XCTAssertEqual(flipped?.height, 60)
+    }
+
+    func testFlipImage_noFlip_returnsOriginal() {
+        let source = Self.makeTestImage(width: 100, height: 60)
+        let result = ImageProcessor.flipImage(source, horizontal: false, vertical: false)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width,  100)
+        XCTAssertEqual(result?.height, 60)
+    }
+
+    // MARK: - ImageProcessor.scaleImage (added M6)
+
+    func testScaleImage_half() {
+        let source = Self.makeTestImage(width: 100, height: 60)
+        let scaled = ImageProcessor.scaleImage(source, factor: 0.5)
+        XCTAssertNotNil(scaled)
+        XCTAssertEqual(scaled?.width,  50)
+        XCTAssertEqual(scaled?.height, 30)
+    }
+
+    func testScaleImage_double() {
+        let source = Self.makeTestImage(width: 50, height: 40)
+        let scaled = ImageProcessor.scaleImage(source, factor: 2.0)
+        XCTAssertNotNil(scaled)
+        XCTAssertEqual(scaled?.width,  100)
+        XCTAssertEqual(scaled?.height, 80)
+    }
+
+    func testScaleImage_identity() {
+        let source = Self.makeTestImage(width: 80, height: 60)
+        let scaled = ImageProcessor.scaleImage(source, factor: 1.0)
+        XCTAssertNotNil(scaled)
+        XCTAssertEqual(scaled?.width,  80)
+        XCTAssertEqual(scaled?.height, 60)
+    }
+
+    // MARK: - Effects (added M7)
+
+    func testSharpenImage_returnsImage() {
+        let source = Self.makeTestImage()
+        let result = ImageProcessor.sharpenImage(source, amount: 0.5)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width,  source.width)
+        XCTAssertEqual(result?.height, source.height)
+    }
+
+    func testSharpenImage_zeroAmount_returnsOriginal() {
+        let source = Self.makeTestImage()
+        let result = ImageProcessor.sharpenImage(source, amount: 0)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width,  source.width)
+        XCTAssertEqual(result?.height, source.height)
+    }
+
+    func testDesaturateImage_returnsImage() {
+        let source = Self.makeTestImage()
+        let result = ImageProcessor.desaturateImage(source)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width,  source.width)
+        XCTAssertEqual(result?.height, source.height)
+    }
+
+    // MARK: - Exporter (added M8)
+
+    func testEncode_jpeg_producesData() throws {
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .jpeg, quality: 0.8)
+        XCTAssertGreaterThan(data.count, 100)
+        XCTAssertEqual(data[0], 0xFF)
+        XCTAssertEqual(data[1], 0xD8)
+        XCTAssertEqual(data[2], 0xFF)
+    }
+
+    func testEncode_png_producesData() throws {
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .png)
+        XCTAssertGreaterThan(data.count, 100)
+        XCTAssertEqual(data[0], 0x89)
+        XCTAssertEqual(data[1], 0x50)
+    }
+
+    func testEncode_tiff_producesData() throws {
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .tiff)
+        XCTAssertGreaterThan(data.count, 100)
+    }
+
+    func testEncode_gif_producesData() throws {
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .gif)
+        XCTAssertGreaterThan(data.count, 10)
+        XCTAssertEqual(data[0], UInt8(ascii: "G"))
+        XCTAssertEqual(data[1], UInt8(ascii: "I"))
+        XCTAssertEqual(data[2], UInt8(ascii: "F"))
+    }
+
+    func testTargetSizeJPEG_resultBelowTarget() throws {
+        let img  = Self.makeTestImage(width: 300, height: 300)
+        let data = try ImageExporter.encodeJPEGToTargetSize(img, targetBytes: 5_000)
+        XCTAssertLessThanOrEqual(data.count, 5_000,
+            "Result \(data.count) bytes exceeds 5000 byte target")
+    }
 }
