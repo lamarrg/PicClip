@@ -187,6 +187,7 @@ struct DragToExportButton: NSViewRepresentable {
 final class DragHandleView: NSView, NSDraggingSource {
     var dragDataProvider: (() -> (data: Data, format: ExportFormat)?)?
     private var downEvent: NSEvent?
+    private var activeDragDelegate: DragOutProvider?
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.secondaryLabelColor.setFill()
@@ -211,6 +212,7 @@ final class DragHandleView: NSView, NSDraggingSource {
         case .gif:  utType = UTType(filenameExtension: "gif") ?? .image
         }
         let delegate = DragOutProvider(data: data, format: format)
+        activeDragDelegate = delegate
         let provider  = NSFilePromiseProvider(fileType: utType.identifier, delegate: delegate)
         let item      = NSDraggingItem(pasteboardWriter: provider)
         item.setDraggingFrame(bounds, contents: NSImage(size: bounds.size))
