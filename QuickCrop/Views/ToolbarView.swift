@@ -20,13 +20,29 @@ struct ToolbarView: View {
             }
             .help("Rotate 90° right")
 
-            Slider(value: $model.rotationAngle, in: -180...180, step: 1)
+            Slider(value: $model.rotationAngle, in: -180...180)
                 .frame(width: 120)
                 .help("Free rotation (–180° to +180°)")
 
-            Text("\(Int(model.rotationAngle))°")
-                .monospacedDigit()
-                .frame(width: 40, alignment: .trailing)
+            HStack(spacing: 1) {
+                TextField("", value: degreeBinding, format: .number.precision(.fractionLength(0...1)))
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 52)
+                    .help("Type a rotation angle in degrees (–180 to 180); decimals allowed")
+                Text("°")
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+
+            Button {
+                model.rotationAngle = 0
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+            }
+            .disabled(model.rotationAngle == 0)
+            .help("Reset rotation to 0°")
 
             Divider().frame(height: 24)
 
@@ -75,5 +91,15 @@ struct ToolbarView: View {
         .padding(.horizontal)
         .padding(.vertical, 6)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// Backs the rotation text field. Reads the angle rounded to one decimal place (so the
+    /// continuous slider doesn't show a long fractional tail) and clamps typed input —
+    /// including decimals — to the slider's –180…180 range.
+    private var degreeBinding: Binding<Double> {
+        Binding(
+            get: { (model.rotationAngle * 10).rounded() / 10 },
+            set: { model.rotationAngle = min(max($0, -180), 180) }
+        )
     }
 }
