@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2AD8319C2B155E492AB14492 /* ImageDropZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E474AFF2FF6DB1AAE153EDED /* ImageDropZone.swift */; };
 		4B293C7F9AFA2CA129D080DC /* QuickCropApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732FBE56EA478E6A9DAFA481 /* QuickCropApp.swift */; };
 		599D562F324F517751F53431 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9800213A920264DDE9BCFC /* AppModel.swift */; };
 		73E96B401815098D721B3DBD /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0E3B76F1E4E9FE659815F9 /* ContentView.swift */; };
@@ -31,6 +32,7 @@
 		8E9800213A920264DDE9BCFC /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		DF0E3B76F1E4E9FE659815F9 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E03C1750CDABD1D0A791CB34 /* QuickCrop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuickCrop.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E474AFF2FF6DB1AAE153EDED /* ImageDropZone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageDropZone.swift; sourceTree = "<group>"; };
 		E818DF75DC1E49F9DF4CE313 /* QuickCropTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuickCropTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -56,6 +58,7 @@
 			isa = PBXGroup;
 			children = (
 				DF0E3B76F1E4E9FE659815F9 /* ContentView.swift */,
+				E474AFF2FF6DB1AAE153EDED /* ImageDropZone.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -179,6 +182,7 @@
 			files = (
 				599D562F324F517751F53431 /* AppModel.swift in Sources */,
 				73E96B401815098D721B3DBD /* ContentView.swift in Sources */,
+				2AD8319C2B155E492AB14492 /* ImageDropZone.swift in Sources */,
 				4B293C7F9AFA2CA129D080DC /* QuickCropApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
