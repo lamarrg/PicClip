@@ -40,12 +40,23 @@ final class AppModel: ObservableObject {
         flipHorizontal = false
         flipVertical = false
         scaleFactor = 1.0
+        resetEffects()
+    }
+
+    /// Restores every effect control to its initial, no-op value.
+    func resetEffects() {
         sharpenAmount = 0
         grayscaleAmount = 0
         sepiaAmount = 0
         redMultiplier = 1.0
         greenMultiplier = 1.0
         blueMultiplier = 1.0
+    }
+
+    /// True when all effects are already at their defaults (nothing to reset).
+    var effectsAreDefault: Bool {
+        sharpenAmount == 0 && grayscaleAmount == 0 && sepiaAmount == 0 &&
+        redMultiplier == 1.0 && greenMultiplier == 1.0 && blueMultiplier == 1.0
     }
 }
 
