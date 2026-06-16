@@ -5,15 +5,58 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if model.sourceImage != nil {
+                ToolbarView()
+                Divider()
+            }
             imageArea
+            if model.sourceImage != nil {
+                Divider()
+                scaleBar
+            }
         }
         .frame(minWidth: 900, minHeight: 650)
     }
 
+    // MARK: - Scale bar
+
+    private var scaleBar: some View {
+        HStack(spacing: 12) {
+            Text("Scale")
+                .foregroundStyle(.secondary)
+                .font(.caption)
+            Slider(value: $model.scaleFactor, in: 0.1...4.0)
+                .frame(width: 160)
+            Text("\(Int(model.scaleFactor * 100))%")
+                .monospacedDigit()
+                .frame(width: 44, alignment: .trailing)
+            if let dims = outputDimensions() {
+                Divider().frame(height: 16)
+                Text("\(dims.width) × \(dims.height) px")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .font(.caption)
+            }
+            Spacer()
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func outputDimensions() -> (width: Int, height: Int)? {
+        guard let img = model.sourceImage else { return nil }
+        let w = Int(Double(img.width)  * model.cropRect.width  * model.scaleFactor)
+        let h = Int(Double(img.height) * model.cropRect.height * model.scaleFactor)
+        return (max(1, w), max(1, h))
+    }
+
+    // MARK: - Image area
+
     private var imageArea: some View {
         GeometryReader { geo in
             ZStack {
-                if let img = model.sourceImage {
+                if let img = processedDisplayImage() {
                     let imgSize = CGSize(width: img.width, height: img.height)
                     let imgRect = ViewGeometry.imageRect(forImageSize: imgSize, in: geo.size)
 
@@ -27,5 +70,25 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    /// Display image: rotation + flip + effects applied for preview.
+    /// Crop is shown via overlay; scale is not applied to the display copy.
+    private func processedDisplayImage() -> CGImage? {
+        guard var img = model.sourceImage else { return nil }
+        if model.rotationAngle != 0 {
+            img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
+        }
+        if model.flipHorizontal || model.flipVertical {
+            img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
+                                           vertical: model.flipVertical) ?? img
+        }
+        if model.sharpenAmount > 0 {
+            img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
+        }
+        if model.desaturate {
+            img = ImageProcessor.desaturateImage(img) ?? img
+        }
+        return img
     }
 }
