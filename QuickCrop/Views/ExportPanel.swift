@@ -19,9 +19,9 @@ struct ExportPanel: View {
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 200)
+            .frame(width: 250)
 
-            if model.exportFormat == .jpeg {
+            if model.exportFormat == .jpeg || model.exportFormat == .webp {
                 Divider().frame(height: 20)
                 Text("Quality")
                     .foregroundStyle(.secondary)
@@ -31,7 +31,9 @@ struct ExportPanel: View {
                 Text("\(Int(model.jpegQuality * 100))%")
                     .monospacedDigit()
                     .frame(width: 36)
+            }
 
+            if model.exportFormat == .jpeg {
                 Divider().frame(height: 20)
                 Text("Max KB")
                     .foregroundStyle(.secondary)
@@ -228,6 +230,7 @@ final class DragHandleView: NSView, NSDraggingSource {
         case .png:  utType = .png
         case .tiff: utType = .tiff
         case .gif:  utType = UTType(filenameExtension: "gif") ?? .image
+        case .webp: utType = .webP
         }
         let delegate = DragOutProvider(data: data, format: format)
         activeDragDelegate = delegate

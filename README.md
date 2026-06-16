@@ -51,10 +51,11 @@ macOS 13.0 (Ventura) — chosen as the lowest target supporting the SwiftUI APIs
 - **Scale** — 10%–400% slider with live pixel-dimension readout
 - **Sharpen** — `CISharpenLuminance` amount slider
 - **Desaturate** — `CIColorControls` greyscale toggle
-- **Export** — JPEG / PNG / TIFF / GIF via Save panel (Cmd-S)
-  - JPEG quality slider
-  - Target file-size field (KB) — binary search converges quality to fit
-  - EXIF / GPS / TIFF metadata preserved from source
+- **Export** — JPEG / PNG / TIFF / GIF / WebP via Save panel (Cmd-S)
+  - JPEG / WebP quality slider
+  - Target file-size field (KB) — binary search converges quality to fit (JPEG only)
+  - EXIF / GPS / TIFF metadata preserved from source (JPEG / PNG / TIFF / GIF;
+    WebP encodes pixels only — libwebp's simple encoder writes no metadata chunk)
 - **Drag to export** — "⠿ Drag" handle in export bar delivers a file promise to
   Finder or Mail via `NSFilePromiseProvider`
 
@@ -66,6 +67,15 @@ macOS 13.0 (Ventura) — chosen as the lowest target supporting the SwiftUI APIs
 - **Preferences** — cursor style, action sound, timestamp overlay; not built
 - **Finder thumbnail icon** — `NSWorkspace.setIcon(_:forFile:options:)`; not built
 
+## Dependencies
+
+One Swift Package: [libwebp](https://github.com/SDWebImage/libwebp-Xcode) (Google's
+reference WebP codec). macOS's ImageIO can *read* WebP but has no WebP *encoder*, so
+WebP export is the only format that cannot use Apple's stack — libwebp supplies it.
+Xcode resolves and builds it automatically on first build (needs network once). Every
+other format (JPEG / PNG / TIFF / GIF) still goes through Apple's ImageIO; no other
+third-party code is used.
+
 ## Architecture
 
 All pixel operations run on the original-resolution `CGImage`, never on the
@@ -73,3 +83,5 @@ display-scaled copy. `ImagingCore/` (`ImageProcessor`, `Exporter`, `MetadataCarr
 `ViewGeometry`) has no AppKit/SwiftUI imports and is fully unit-tested. The crop
 overlay is an AppKit `NSView` (with `isFlipped = true`) wrapped in
 `NSViewRepresentable` for precise mouse-event handling and coordinate mapping.
+`Exporter` encodes via `CGImageDestination` for all formats except WebP, which is
+encoded with libwebp (`WebPEncodeRGBA`).

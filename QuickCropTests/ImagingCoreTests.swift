@@ -240,6 +240,21 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(data[2], UInt8(ascii: "F"))
     }
 
+    func testEncode_webp_producesData() throws {
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .webp, quality: 0.8)
+        XCTAssertGreaterThan(data.count, 20)
+        // RIFF container: bytes 0–3 "RIFF", bytes 8–11 "WEBP"
+        XCTAssertEqual(data[0], UInt8(ascii: "R"))
+        XCTAssertEqual(data[1], UInt8(ascii: "I"))
+        XCTAssertEqual(data[2], UInt8(ascii: "F"))
+        XCTAssertEqual(data[3], UInt8(ascii: "F"))
+        XCTAssertEqual(data[8],  UInt8(ascii: "W"))
+        XCTAssertEqual(data[9],  UInt8(ascii: "E"))
+        XCTAssertEqual(data[10], UInt8(ascii: "B"))
+        XCTAssertEqual(data[11], UInt8(ascii: "P"))
+    }
+
     func testTargetSizeJPEG_resultBelowTarget() throws {
         let img  = Self.makeTestImage(width: 300, height: 300)
         let data = try ImageExporter.encodeJPEGToTargetSize(img, targetBytes: 5_000)

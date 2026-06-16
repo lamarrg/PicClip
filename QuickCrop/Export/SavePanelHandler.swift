@@ -27,6 +27,7 @@ enum SavePanelHandler {
         case .png:  return .png
         case .tiff: return .tiff
         case .gif:  return .gif
+        case .webp: return .webP
         }
     }
 }

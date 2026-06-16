@@ -22,6 +22,7 @@
 		BC6512D0EB8FBF90DB7B620F /* CropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2812CCCE0D46116226B00683 /* CropOverlayView.swift */; };
 		C27D1C3A048E1D9E2E859811 /* ExportPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76921395DC764832ACD81BD6 /* ExportPanel.swift */; };
 		CC1927FED05C5C4B44DC2186 /* SavePanelHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9D37B7C2678DE35B360A7E3 /* SavePanelHandler.swift */; };
+		F15B1FCFA28CBBDAC3FFB864 /* libwebp in Frameworks */ = {isa = PBXBuildFile; productRef = E29B45FAB9B962E3663183C8 /* libwebp */; };
 		F4896973C153E3F41BC5D11A /* Exporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EC6E730EB40A4B545647823 /* Exporter.swift */; };
 		F4EF767A06C113A8A02B5CCD /* CropNSView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1015C5544D69414297E8EA /* CropNSView.swift */; };
 /* End PBXBuildFile section */
@@ -59,6 +60,17 @@
 		E9D37B7C2678DE35B360A7E3 /* SavePanelHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavePanelHandler.swift; sourceTree = "<group>"; };
 		EAF65B742215B1E1A2434DB4 /* FloatingPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPanelController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2FB6FBE1937584BEBA8C4122 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F15B1FCFA28CBBDAC3FFB864 /* libwebp in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		2AD82D85ABBFFAFAB1D008BB /* ImagingCore */ = {
@@ -160,6 +172,7 @@
 			buildConfigurationList = 4E619C6669412FC2A78157AC /* Build configuration list for PBXNativeTarget "QuickCrop" */;
 			buildPhases = (
 				8AE8C7119DE9B5ACB356C90F /* Sources */,
+				2FB6FBE1937584BEBA8C4122 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -167,6 +180,7 @@
 			);
 			name = QuickCrop;
 			packageProductDependencies = (
+				E29B45FAB9B962E3663183C8 /* libwebp */,
 			);
 			productName = QuickCrop;
 			productReference = E03C1750CDABD1D0A791CB34 /* QuickCrop.app */;
@@ -216,6 +230,9 @@
 			);
 			mainGroup = FFA2862D233C0FFCD9C1E54D;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F62C6B5FFB98B8E1802E6A64 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5B1CE7B0416172A82F37CFF3 /* Products */;
 			projectDirPath = "";
@@ -492,6 +509,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		F62C6B5FFB98B8E1802E6A64 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/SDWebImage/libwebp-Xcode.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.5.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E29B45FAB9B962E3663183C8 /* libwebp */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F62C6B5FFB98B8E1802E6A64 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */;
+			productName = libwebp;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = D4D1CB7EE7B623A6C6BD6B2C /* Project object */;
 }

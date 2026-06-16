@@ -2,10 +2,13 @@ import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
 import Foundation
+import libwebp
 
 enum ExportError: Error {
     case destinationCreationFailed
     case finalizationFailed
+    case pixelBufferCreationFailed
+    case webpEncodingFailed
 }
 
 enum ImageExporter {
@@ -17,6 +20,9 @@ enum ImageExporter {
         quality: Double = 0.85,
         metadata: [String: Any] = [:]
     ) throws -> Data {
+        if format == .webp {
+            return try encodeWebP(image, quality: quality)
+        }
         let mutableData = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(
             mutableData as CFMutableData,
@@ -69,12 +75,63 @@ enum ImageExporter {
         return try encode(image, format: .jpeg, quality: 0.01, metadata: metadata)
     }
 
+    /// Encode a CGImage to lossy WebP via libwebp. macOS's ImageIO can read WebP but has
+    /// no WebP encoder, so this is the one format that does not go through CGImageDestination.
+    /// Note: source EXIF/metadata is NOT carried into WebP — libwebp's simple encoder writes
+    /// no metadata chunks (that needs the WebPMux API). See docs/known-issues.md.
+    private static func encodeWebP(_ image: CGImage, quality: Double) throws -> Data {
+        let width  = image.width
+        let height = image.height
+        let bytesPerRow = width * 4
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+
+        var buffer = [UInt8](repeating: 0, count: height * bytesPerRow)
+        let drawn = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(
+                data: raw.baseAddress,
+                width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: bytesPerRow,
+                space: colorSpace,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { throw ExportError.pixelBufferCreationFailed }
+
+        // CGContext produces premultiplied alpha; libwebp expects straight (un-premultiplied) RGBA.
+        var i = 0
+        while i < buffer.count {
+            let a = buffer[i + 3]
+            if a > 0 && a < 255 {
+                let af = Double(a)
+                buffer[i]     = UInt8(min(255, Double(buffer[i])     * 255 / af))
+                buffer[i + 1] = UInt8(min(255, Double(buffer[i + 1]) * 255 / af))
+                buffer[i + 2] = UInt8(min(255, Double(buffer[i + 2]) * 255 / af))
+            }
+            i += 4
+        }
+
+        let qualityFactor = Float(min(max(quality, 0), 1) * 100)
+        var output: UnsafeMutablePointer<UInt8>?
+        let encodedSize = buffer.withUnsafeBufferPointer { ptr in
+            WebPEncodeRGBA(ptr.baseAddress, Int32(width), Int32(height),
+                           Int32(bytesPerRow), qualityFactor, &output)
+        }
+        guard encodedSize > 0, let out = output else {
+            throw ExportError.webpEncodingFailed
+        }
+        defer { WebPFree(out) }
+        return Data(bytes: out, count: encodedSize)
+    }
+
     private static func utTypeIdentifier(for format: ExportFormat) -> String {
         switch format {
         case .jpeg: return UTType.jpeg.identifier
         case .png:  return UTType.png.identifier
         case .tiff: return UTType.tiff.identifier
         case .gif:  return UTType.gif.identifier
+        case .webp: return UTType.webP.identifier
         }
     }
 }

@@ -65,6 +65,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     case png  = "PNG"
     case tiff = "TIFF"
     case gif  = "GIF"
+    case webp = "WebP"
 
     var id: String { rawValue }
 
@@ -74,6 +75,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .png:  return "png"
         case .tiff: return "tiff"
         case .gif:  return "gif"
+        case .webp: return "webp"
         }
     }
 }
