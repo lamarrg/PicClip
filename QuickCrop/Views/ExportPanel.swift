@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 
 struct ExportPanel: View {
     @EnvironmentObject var model: AppModel
@@ -56,6 +58,10 @@ struct ExportPanel: View {
             }
             .disabled(model.sourceImage == nil || isExporting)
             .keyboardShortcut("s", modifiers: .command)
+
+            DragToExportButton()
+                .frame(width: 64, height: 24)
+                .disabled(model.sourceImage == nil)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -109,4 +115,113 @@ struct ExportPanel: View {
             }
         }
     }
+
+    func buildExportData() -> (data: Data, format: ExportFormat)? {
+        guard var img = model.sourceImage else { return nil }
+        img = ImageProcessor.cropImage(img, to: model.cropRect) ?? img
+        if model.rotationAngle != 0 {
+            img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
+        }
+        if model.flipHorizontal || model.flipVertical {
+            img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
+                                           vertical: model.flipVertical) ?? img
+        }
+        if model.scaleFactor != 1.0 {
+            img = ImageProcessor.scaleImage(img, factor: model.scaleFactor) ?? img
+        }
+        if model.sharpenAmount > 0 {
+            img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
+        }
+        if model.desaturate {
+            img = ImageProcessor.desaturateImage(img) ?? img
+        }
+        let data = try? ImageExporter.encode(img, format: model.exportFormat,
+                                             quality: model.jpegQuality,
+                                             metadata: model.sourceMetadata)
+        return data.map { ($0, model.exportFormat) }
+    }
+}
+
+// MARK: - Drag handle
+
+struct DragToExportButton: NSViewRepresentable {
+    @EnvironmentObject var model: AppModel
+
+    func makeNSView(context: Context) -> DragHandleView {
+        let view = DragHandleView()
+        view.dragDataProvider = { [model] in buildData(model: model) }
+        return view
+    }
+
+    func updateNSView(_ nsView: DragHandleView, context: Context) {
+        nsView.dragDataProvider = { [model] in buildData(model: model) }
+    }
+
+    @MainActor
+    private func buildData(model: AppModel) -> (data: Data, format: ExportFormat)? {
+        guard var img = model.sourceImage else { return nil }
+        img = ImageProcessor.cropImage(img, to: model.cropRect) ?? img
+        if model.rotationAngle != 0 {
+            img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
+        }
+        if model.flipHorizontal || model.flipVertical {
+            img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
+                                           vertical: model.flipVertical) ?? img
+        }
+        if model.scaleFactor != 1.0 {
+            img = ImageProcessor.scaleImage(img, factor: model.scaleFactor) ?? img
+        }
+        if model.sharpenAmount > 0 {
+            img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
+        }
+        if model.desaturate {
+            img = ImageProcessor.desaturateImage(img) ?? img
+        }
+        let data = try? ImageExporter.encode(img, format: model.exportFormat,
+                                             quality: model.jpegQuality,
+                                             metadata: model.sourceMetadata)
+        return data.map { ($0, model.exportFormat) }
+    }
+}
+
+final class DragHandleView: NSView, NSDraggingSource {
+    var dragDataProvider: (() -> (data: Data, format: ExportFormat)?)?
+    private var downEvent: NSEvent?
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.secondaryLabelColor.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4).fill()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .foregroundColor: NSColor.white,
+            .font: NSFont.systemFont(ofSize: 11)
+        ]
+        ("⠿ Drag" as NSString).draw(in: bounds.insetBy(dx: 6, dy: 4), withAttributes: attrs)
+    }
+
+    override func mouseDown(with event: NSEvent) { downEvent = event }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let de = downEvent,
+              let (data, format) = dragDataProvider?() else { return }
+        let utType: UTType
+        switch format {
+        case .jpeg: utType = .jpeg
+        case .png:  utType = .png
+        case .tiff: utType = .tiff
+        case .gif:  utType = UTType(filenameExtension: "gif") ?? .image
+        }
+        let delegate = DragOutProvider(data: data, format: format)
+        let provider  = NSFilePromiseProvider(fileType: utType.identifier, delegate: delegate)
+        let item      = NSDraggingItem(pasteboardWriter: provider)
+        item.setDraggingFrame(bounds, contents: NSImage(size: bounds.size))
+        beginDraggingSession(with: [item], event: de, source: self)
+        downEvent = nil
+    }
+
+    func draggingSession(
+        _ session: NSDraggingSession,
+        sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation { .copy }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: 64, height: 24) }
 }
