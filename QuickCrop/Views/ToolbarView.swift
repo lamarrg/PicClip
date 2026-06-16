@@ -49,59 +49,25 @@ struct ToolbarView: View {
 
             Divider().frame(height: 24)
 
-            // Effects
-            Text("Sharpen")
-                .foregroundStyle(.secondary)
-                .font(.caption)
-
-            HStack(spacing: 4) {
-                Slider(value: $model.sharpenAmount, in: 0...1)
-                    .frame(width: 80)
-                    .help("Sharpen amount")
-                Image(systemName: "sparkles")
-                    .foregroundStyle(model.sharpenAmount > 0 ? Color.primary : Color.secondary)
+            // Effects — docked inline here, or popped out into a floating window
+            if model.effectsDetached {
+                Label("Effects floating", systemImage: "macwindow")
+                    .foregroundStyle(.secondary)
                     .font(.caption)
-            }
-
-            Divider().frame(height: 24)
-
-            Text("Grayscale")
-                .foregroundStyle(.secondary)
-                .font(.caption)
-
-            Slider(value: $model.grayscaleAmount, in: 0...1)
-                .frame(width: 80)
-                .help("Grayscale (0 = color, 1 = full gray)")
-
-            Divider().frame(height: 24)
-
-            Text("Sepia")
-                .foregroundStyle(.secondary)
-                .font(.caption)
-
-            Slider(value: $model.sepiaAmount, in: 0...1)
-                .frame(width: 80)
-                .help("Sepia intensity")
-
-            Divider().frame(height: 24)
-
-            Text("RGB")
-                .foregroundStyle(.secondary)
-                .font(.caption)
-
-            HStack(spacing: 4) {
-                Text("R").font(.caption2).foregroundStyle(.red)
-                Slider(value: $model.redMultiplier, in: 0...2)
-                    .frame(width: 60)
-                    .help("Red channel (1 = unchanged)")
-                Text("G").font(.caption2).foregroundStyle(.green)
-                Slider(value: $model.greenMultiplier, in: 0...2)
-                    .frame(width: 60)
-                    .help("Green channel (1 = unchanged)")
-                Text("B").font(.caption2).foregroundStyle(.blue)
-                Slider(value: $model.blueMultiplier, in: 0...2)
-                    .frame(width: 60)
-                    .help("Blue channel (1 = unchanged)")
+                Button {
+                    model.effectsDetached = false
+                } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                }
+                .help("Dock the Effects controls back into the window")
+            } else {
+                EffectsPanelView(axis: .horizontal)
+                Button {
+                    model.effectsDetached = true
+                } label: {
+                    Image(systemName: "macwindow")
+                }
+                .help("Pop the Effects controls out into a floating window")
             }
 
             Spacer()
