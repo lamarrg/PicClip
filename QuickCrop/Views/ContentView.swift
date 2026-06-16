@@ -13,6 +13,8 @@ struct ContentView: View {
             if model.sourceImage != nil {
                 Divider()
                 scaleBar
+                Divider()
+                ExportPanel()
             }
         }
         .frame(minWidth: 900, minHeight: 650)
@@ -72,8 +74,8 @@ struct ContentView: View {
         }
     }
 
-    /// Display image: rotation + flip + effects applied for preview.
-    /// Crop is shown via overlay; scale is not applied to the display copy.
+    /// Display image: rotation + flip + effects for preview.
+    /// Crop shown via overlay; scale not applied to display copy.
     private func processedDisplayImage() -> CGImage? {
         guard var img = model.sourceImage else { return nil }
         if model.rotationAngle != 0 {
