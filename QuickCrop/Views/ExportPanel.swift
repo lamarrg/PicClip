@@ -30,7 +30,8 @@ struct ExportPanel: View {
                     .frame(width: 100)
                 Text("\(Int(model.jpegQuality * 100))%")
                     .monospacedDigit()
-                    .frame(width: 36)
+                    .lineLimit(1)
+                    .frame(width: 44, alignment: .trailing)
             }
 
             if model.exportFormat == .jpeg {
