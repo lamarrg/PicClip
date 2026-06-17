@@ -4,8 +4,50 @@ struct ToolbarView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
+        // The toolbar wraps instead of clipping: when the window is too narrow to fit
+        // every group on one row, ViewThatFits picks a stacked arrangement so all tools
+        // stay visible (no horizontal scrolling, no controls falling off the edge).
+        ViewThatFits(in: .horizontal) {
+            // Wide — everything on one row.
+            HStack(spacing: 14) {
+                rotateControls
+                groupDivider
+                flipControls
+                groupDivider
+                effectsControls
+            }
+
+            // Medium — Rotate + Flip share a row, Effects drops below.
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 14) {
+                    rotateControls
+                    groupDivider
+                    flipControls
+                }
+                effectsControls
+            }
+
+            // Narrow — each group on its own row.
+            VStack(alignment: .leading, spacing: 8) {
+                rotateControls
+                flipControls
+                effectsControls
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    // MARK: - Tool groups
+    //
+    // Each group is a self-contained HStack so it never wraps internally — only whole
+    // groups move between rows. Dividers are added between groups per arrangement above,
+    // so a wrapped row never starts with a stray separator.
+
+    private var rotateControls: some View {
         HStack(spacing: 14) {
-            // Rotate
             Text("Rotate")
                 .foregroundStyle(.secondary)
                 .font(.caption)
@@ -43,10 +85,11 @@ struct ToolbarView: View {
             }
             .disabled(model.rotationAngle == 0)
             .help("Reset rotation to 0°")
+        }
+    }
 
-            Divider().frame(height: 24)
-
-            // Flip
+    private var flipControls: some View {
+        HStack(spacing: 14) {
             Text("Flip")
                 .foregroundStyle(.secondary)
                 .font(.caption)
@@ -62,10 +105,12 @@ struct ToolbarView: View {
             }
             .toggleStyle(.button)
             .help("Flip vertical")
+        }
+    }
 
-            Divider().frame(height: 24)
-
-            // Effects — docked inline here, or popped out into a floating window
+    // Effects — docked inline here, or popped out into a floating window.
+    @ViewBuilder private var effectsControls: some View {
+        HStack(spacing: 14) {
             if model.effectsDetached {
                 Label("Effects floating", systemImage: "macwindow")
                     .foregroundStyle(.secondary)
@@ -85,12 +130,11 @@ struct ToolbarView: View {
                 }
                 .help("Pop the Effects controls out into a floating window")
             }
-
-            Spacer()
         }
-        .padding(.horizontal)
-        .padding(.vertical, 6)
-        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private var groupDivider: some View {
+        Divider().frame(height: 24)
     }
 
     /// Backs the rotation text field. Reads the angle rounded to one decimal place (so the

@@ -10,10 +10,10 @@ import SwiftUI
 /// Layout strategy:
 /// - **Horizontal (docked):** each effect is a compact, self-contained "chip" — a small
 ///   caption label stacked above a tight slider + percent field. Chips sit in a subtly
-///   bordered capsule so the four groups read as distinct units, and the whole bar is
-///   wrapped in a horizontal `ScrollView` so nothing is ever clipped if the window is
-///   narrow. Labels are width-fixed and single-line, so text never wraps character-by-
-///   character.
+///   bordered capsule so the four groups read as distinct units. When the window is too
+///   narrow to fit the toolbar, `ToolbarView` wraps the whole Effects group onto its own
+///   row, so nothing is ever clipped. Labels are width-fixed and single-line, so text
+///   never wraps character-by-character.
 /// - **Vertical (floating):** a roomy stacked layout with leading labels and wide sliders.
 struct EffectsPanelView: View {
     @EnvironmentObject var model: AppModel
@@ -21,23 +21,23 @@ struct EffectsPanelView: View {
 
     var body: some View {
         if axis == .horizontal {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .center, spacing: 10) {
-                    horizontalChip("Sharpen", systemImage: "sparkles") {
-                        compactSlider($model.sharpenAmount, range: 0...1)
-                    }
-                    horizontalChip("Grayscale", systemImage: "circle.lefthalf.filled") {
-                        compactSlider($model.grayscaleAmount, range: 0...1)
-                    }
-                    horizontalChip("Sepia", systemImage: "camera.filters") {
-                        compactSlider($model.sepiaAmount, range: 0...1)
-                    }
-                    rgbChip
-                    resetButton
+            // Docked: a plain row of chips. Overflow is handled by ToolbarView's wrapping
+            // layout (the whole Effects group drops to its own row when the window is too
+            // narrow), so no inner horizontal scroll is needed here.
+            HStack(alignment: .center, spacing: 10) {
+                horizontalChip("Sharpen", systemImage: "sparkles") {
+                    compactSlider($model.sharpenAmount, range: 0...1)
                 }
-                .padding(.vertical, 2)
-                .fixedSize()
+                horizontalChip("Grayscale", systemImage: "circle.lefthalf.filled") {
+                    compactSlider($model.grayscaleAmount, range: 0...1)
+                }
+                horizontalChip("Sepia", systemImage: "camera.filters") {
+                    compactSlider($model.sepiaAmount, range: 0...1)
+                }
+                rgbChip
+                resetButton
             }
+            .padding(.vertical, 2)
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 verticalRow("Sharpen", systemImage: "sparkles", value: $model.sharpenAmount, range: 0...1)
