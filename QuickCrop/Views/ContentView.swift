@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cropState: CropState
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,10 +15,15 @@ struct ContentView: View {
                 Divider()
                 scaleBar
                 Divider()
-                ExportPanel()
+                // cropState is passed as a plain value (not observed) so the export bar
+                // doesn't re-render while the crop is being dragged.
+                ExportPanel(cropState: cropState)
             }
         }
         .frame(minWidth: 900, minHeight: 650)
+        .onChange(of: model.imageGeneration) { _ in
+            cropState.rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        }
     }
 
     // MARK: - Scale bar
@@ -32,12 +38,24 @@ struct ContentView: View {
             Text("\(Int(model.scaleFactor * 100))%")
                 .monospacedDigit()
                 .frame(width: 44, alignment: .trailing)
-            if let dims = outputDimensions() {
+            if model.sourceImage != nil {
                 Divider().frame(height: 16)
-                Text("\(dims.width) × \(dims.height) px")
+                // Editable output size: type a target width or height in px and the scale is
+                // set to produce it, holding the crop's aspect ratio (the other axis follows).
+                TextField("", value: outputWidthBinding, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
+                    .frame(width: 64)
+                    .help("Output width in pixels — sets the scale, keeping the crop's aspect ratio")
+                Text("×").foregroundStyle(.secondary)
+                TextField("", value: outputHeightBinding, format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(width: 64)
+                    .help("Output height in pixels — sets the scale, keeping the crop's aspect ratio")
+                Text("px").foregroundStyle(.secondary).font(.caption)
             }
             Spacer()
         }
@@ -46,11 +64,37 @@ struct ContentView: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private func outputDimensions() -> (width: Int, height: Int)? {
+    /// The crop's output size at 100% scale (the source dimensions times the normalized crop),
+    /// nil when there's no image. The editable px fields convert against this.
+    private var baseOutputSize: (w: Double, h: Double)? {
         guard let img = model.sourceImage else { return nil }
-        let w = Int(Double(img.width)  * model.cropRect.width  * model.scaleFactor)
-        let h = Int(Double(img.height) * model.cropRect.height * model.scaleFactor)
-        return (max(1, w), max(1, h))
+        let w = Double(img.width)  * cropState.rect.width
+        let h = Double(img.height) * cropState.rect.height
+        guard w > 0, h > 0 else { return nil }
+        return (w, h)
+    }
+
+    /// Output width in px ↔ scale. Reading derives from the current scale; typing sets the
+    /// scale to hit that width, clamped to the slider's 10–400% range (height follows).
+    private var outputWidthBinding: Binding<Int> {
+        Binding(
+            get: { baseOutputSize.map { max(1, Int(($0.w * model.scaleFactor).rounded())) } ?? 0 },
+            set: { newW in
+                guard let base = baseOutputSize, newW > 0 else { return }
+                model.scaleFactor = min(max(Double(newW) / base.w, 0.1), 4.0)
+            }
+        )
+    }
+
+    /// Output height in px ↔ scale (mirror of `outputWidthBinding`).
+    private var outputHeightBinding: Binding<Int> {
+        Binding(
+            get: { baseOutputSize.map { max(1, Int(($0.h * model.scaleFactor).rounded())) } ?? 0 },
+            set: { newH in
+                guard let base = baseOutputSize, newH > 0 else { return }
+                model.scaleFactor = min(max(Double(newH) / base.h, 0.1), 4.0)
+            }
+        )
     }
 
     // MARK: - Image area
@@ -58,10 +102,10 @@ struct ContentView: View {
     private var imageArea: some View {
         GeometryReader { geo in
             ZStack {
-                if let img = processedDisplayImage() {
+                if let img = model.processedDisplayImage() {
                     if model.cleanPreview {
                         // Clean preview: the cropped result, fit to the canvas, no overlay.
-                        let result = ImageProcessor.cropImage(img, to: model.cropRect) ?? img
+                        let result = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
                         Image(result, scale: 1.0, label: Text(""))
                             .resizable()
                             .aspectRatio(contentMode: .fit)
@@ -73,7 +117,7 @@ struct ContentView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
 
-                        CropOverlayView(cropRect: $model.cropRect, imageRect: imgRect,
+                        CropOverlayView(cropRect: $cropState.rect, imageRect: imgRect,
                                         lockedAspect: model.aspectRatioValue.map { CGFloat($0) })
                     }
                 } else {
@@ -99,31 +143,5 @@ struct ContentView: View {
         .toggleStyle(.button)
         .padding(10)
         .help("Preview the cropped result (hides the crop overlay)")
-    }
-
-    /// Display image: rotation + flip + effects for preview.
-    /// Crop shown via overlay; scale not applied to display copy.
-    private func processedDisplayImage() -> CGImage? {
-        guard var img = model.sourceImage else { return nil }
-        if model.rotationAngle != 0 {
-            img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
-        }
-        if model.flipHorizontal || model.flipVertical {
-            img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
-                                           vertical: model.flipVertical) ?? img
-        }
-        if model.sharpenAmount > 0 {
-            img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
-        }
-        img = ImageProcessor.applyRGB(img, red: model.redMultiplier,
-                                      green: model.greenMultiplier,
-                                      blue: model.blueMultiplier) ?? img
-        if model.grayscaleAmount > 0 {
-            img = ImageProcessor.applyGrayscale(img, amount: model.grayscaleAmount) ?? img
-        }
-        if model.sepiaAmount > 0 {
-            img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
-        }
-        return img
     }
 }

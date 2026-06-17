@@ -7,8 +7,11 @@ final class AppModel: ObservableObject {
     @Published var sourceImage: CGImage?
     @Published var sourceMetadata: [String: Any] = [:]
 
-    // Crop — normalized rect (0...1), origin at top-left of image
-    @Published var cropRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+    // The crop selection lives in a separate `CropState` (bottom of this file), not here, so
+    // its high-frequency drag updates don't republish AppModel and re-render the whole
+    // toolbar/export/effects bar. This counter bumps on each image load so the view can reset
+    // the crop back to the full frame for a new image.
+    @Published private(set) var imageGeneration = 0
 
     // Transform
     @Published var rotationAngle: Double = 0      // degrees
@@ -55,13 +58,13 @@ final class AppModel: ObservableObject {
     func loadImage(_ cgImage: CGImage, metadata: [String: Any] = [:]) {
         sourceImage = cgImage
         sourceMetadata = metadata
-        cropRect = CGRect(x: 0, y: 0, width: 1, height: 1)
         rotationAngle = 0
         flipHorizontal = false
         flipVertical = false
         scaleFactor = 1.0
         cleanPreview = false
         resetEffects()
+        imageGeneration += 1   // signals views to reset the crop to the full frame
     }
 
     /// Restores every effect control to its initial, no-op value.
@@ -78,6 +81,82 @@ final class AppModel: ObservableObject {
     var effectsAreDefault: Bool {
         sharpenAmount == 0 && grayscaleAmount == 0 && sepiaAmount == 0 &&
         redMultiplier == 1.0 && greenMultiplier == 1.0 && blueMultiplier == 1.0
+    }
+
+    // MARK: - Processed display image (memoized)
+
+    // The source with rotation, flip, and effects applied — what the canvas shows. Crop is
+    // drawn by the overlay and scale isn't applied to the display copy, so neither affects
+    // this result. The render is cached and only recomputed when an input below changes, so
+    // dragging the crop selection (which changes the crop rect dozens of times/sec) reuses
+    // the last render instead of pushing the full-resolution image through Core Image each move.
+    private var cachedDisplayImage: CGImage?
+    private var cachedDisplaySource: CGImage?
+    private var cachedDisplayKey: DisplayKey?
+
+    /// The inputs that actually change the processed display image. Excludes the crop rect and
+    /// scaleFactor by design — see above.
+    private struct DisplayKey: Equatable {
+        var rotation: Double
+        var flipH: Bool
+        var flipV: Bool
+        var sharpen: Double
+        var red: Double
+        var green: Double
+        var blue: Double
+        var grayscale: Double
+        var sepia: Double
+    }
+
+    private var currentDisplayKey: DisplayKey {
+        DisplayKey(rotation: rotationAngle, flipH: flipHorizontal, flipV: flipVertical,
+                   sharpen: sharpenAmount, red: redMultiplier, green: greenMultiplier,
+                   blue: blueMultiplier, grayscale: grayscaleAmount, sepia: sepiaAmount)
+    }
+
+    /// The source with rotation, flip, and effects applied, for on-screen preview. Memoized:
+    /// returns the cached render when the source and every transform/effect input are
+    /// unchanged, so crop drags don't re-run the pipeline.
+    func processedDisplayImage() -> CGImage? {
+        guard let source = sourceImage else {
+            cachedDisplayImage = nil
+            cachedDisplaySource = nil
+            cachedDisplayKey = nil
+            return nil
+        }
+
+        let key = currentDisplayKey
+        if let cached = cachedDisplayImage, cachedDisplaySource === source, cachedDisplayKey == key {
+            return cached
+        }
+
+        var img = source
+        if rotationAngle != 0 {
+            img = ImageProcessor.rotateImage(img, degrees: rotationAngle) ?? img
+        }
+        if flipHorizontal || flipVertical {
+            img = ImageProcessor.flipImage(img, horizontal: flipHorizontal,
+                                           vertical: flipVertical) ?? img
+        }
+        if sharpenAmount > 0 {
+            img = ImageProcessor.sharpenImage(img, amount: sharpenAmount) ?? img
+        }
+        if redMultiplier != 1.0 || greenMultiplier != 1.0 || blueMultiplier != 1.0 {
+            img = ImageProcessor.applyRGB(img, red: redMultiplier,
+                                          green: greenMultiplier,
+                                          blue: blueMultiplier) ?? img
+        }
+        if grayscaleAmount > 0 {
+            img = ImageProcessor.applyGrayscale(img, amount: grayscaleAmount) ?? img
+        }
+        if sepiaAmount > 0 {
+            img = ImageProcessor.applySepia(img, amount: sepiaAmount) ?? img
+        }
+
+        cachedDisplayImage = img
+        cachedDisplaySource = source
+        cachedDisplayKey = key
+        return img
     }
 
     // MARK: - Aspect ratios
@@ -120,6 +199,15 @@ final class AppModel: ObservableObject {
               let decoded = try? JSONDecoder().decode([Ratio].self, from: data) else { return }
         savedRatios = decoded
     }
+}
+
+/// The live crop selection: a normalized rect (0...1) with origin at the image's top-left.
+/// Kept in its own observable, separate from `AppModel`, so the high-frequency drag updates
+/// only re-render the canvas and the px-dimensions readout — not the toolbar, export bar, or
+/// effects, none of which read the crop in their layout. See decisions.md (2026-06-17).
+@MainActor
+final class CropState: ObservableObject {
+    @Published var rect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
 }
 
 /// A saved width:height aspect ratio the user can recall.

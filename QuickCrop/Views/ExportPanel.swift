@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 
 struct ExportPanel: View {
     @EnvironmentObject var model: AppModel
+    // Held as a plain reference, not @ObservedObject/@EnvironmentObject, so this view does
+    // NOT re-render while the crop is dragged. The current rect is read at export time only.
+    let cropState: CropState
     @State private var exportError: String?
     @State private var isExporting = false
 
@@ -62,7 +65,7 @@ struct ExportPanel: View {
             .disabled(model.sourceImage == nil || isExporting)
             .keyboardShortcut("s", modifiers: .command)
 
-            DragToExportButton()
+            DragToExportButton(cropState: cropState)
                 .frame(width: 64, height: 24)
                 .disabled(model.sourceImage == nil)
         }
@@ -80,7 +83,7 @@ struct ExportPanel: View {
             defer { isExporting = false }
             do {
                 var img = source
-                img = ImageProcessor.cropImage(img, to: model.cropRect) ?? img
+                img = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
                 if model.rotationAngle != 0 {
                     img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
                 }
@@ -125,57 +128,28 @@ struct ExportPanel: View {
         }
     }
 
-    func buildExportData() -> (data: Data, format: ExportFormat)? {
-        guard var img = model.sourceImage else { return nil }
-        img = ImageProcessor.cropImage(img, to: model.cropRect) ?? img
-        if model.rotationAngle != 0 {
-            img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
-        }
-        if model.flipHorizontal || model.flipVertical {
-            img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
-                                           vertical: model.flipVertical) ?? img
-        }
-        if model.scaleFactor != 1.0 {
-            img = ImageProcessor.scaleImage(img, factor: model.scaleFactor) ?? img
-        }
-        if model.sharpenAmount > 0 {
-            img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
-        }
-        img = ImageProcessor.applyRGB(img, red: model.redMultiplier,
-                                      green: model.greenMultiplier,
-                                      blue: model.blueMultiplier) ?? img
-        if model.grayscaleAmount > 0 {
-            img = ImageProcessor.applyGrayscale(img, amount: model.grayscaleAmount) ?? img
-        }
-        if model.sepiaAmount > 0 {
-            img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
-        }
-        let data = try? ImageExporter.encode(img, format: model.exportFormat,
-                                             quality: model.jpegQuality,
-                                             metadata: model.sourceMetadata)
-        return data.map { ($0, model.exportFormat) }
-    }
 }
 
 // MARK: - Drag handle
 
 struct DragToExportButton: NSViewRepresentable {
     @EnvironmentObject var model: AppModel
+    let cropState: CropState
 
     func makeNSView(context: Context) -> DragHandleView {
         let view = DragHandleView()
-        view.dragDataProvider = { [model] in buildData(model: model) }
+        view.dragDataProvider = { [model, cropState] in buildData(model: model, cropState: cropState) }
         return view
     }
 
     func updateNSView(_ nsView: DragHandleView, context: Context) {
-        nsView.dragDataProvider = { [model] in buildData(model: model) }
+        nsView.dragDataProvider = { [model, cropState] in buildData(model: model, cropState: cropState) }
     }
 
     @MainActor
-    private func buildData(model: AppModel) -> (data: Data, format: ExportFormat)? {
+    private func buildData(model: AppModel, cropState: CropState) -> (data: Data, format: ExportFormat)? {
         guard var img = model.sourceImage else { return nil }
-        img = ImageProcessor.cropImage(img, to: model.cropRect) ?? img
+        img = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
         if model.rotationAngle != 0 {
             img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
         }

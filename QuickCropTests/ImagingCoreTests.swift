@@ -303,4 +303,51 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(data.count, 5_000,
             "Result \(data.count) bytes exceeds 5000 byte target")
     }
+
+    // MARK: - AppModel processed-display cache
+    //
+    // The canvas render is memoized so a crop drag (dozens of updates/sec) reuses the last
+    // render instead of re-running Core Image every move. The crop lives in CropState,
+    // separate from this cache, so it isn't even an input. These pin the cache: a repeated
+    // call with no change hits it; a real input change misses it.
+
+    @MainActor
+    func testProcessedDisplay_cachesAcrossRepeatedCalls() {
+        let model = AppModel()
+        model.loadImage(Self.makeTestImage(width: 64, height: 64))
+        // Force a non-identity render so the cache holds a processed copy, not the source.
+        model.grayscaleAmount = 1.0
+
+        let first = model.processedDisplayImage()
+        XCTAssertNotNil(first)
+
+        // A repeated call with no input change must reuse the cached instance.
+        let again = model.processedDisplayImage()
+        XCTAssertTrue(first === again,
+            "Repeated call with no input change should reuse the cached display render")
+    }
+
+    @MainActor
+    func testProcessedDisplay_recomputesWhenAnInputChanges() {
+        let model = AppModel()
+        model.loadImage(Self.makeTestImage(width: 64, height: 64))
+        model.grayscaleAmount = 1.0
+
+        let first = model.processedDisplayImage()
+        // A real input change (sepia) must produce a fresh render.
+        model.sepiaAmount = 0.8
+        let afterEffect = model.processedDisplayImage()
+        XCTAssertFalse(first === afterEffect,
+            "An effect change should recompute the display render")
+    }
+
+    @MainActor
+    func testProcessedDisplay_noOpEffectsReturnSourceUnprocessed() {
+        let model = AppModel()
+        let source = Self.makeTestImage(width: 64, height: 64)
+        model.loadImage(source)
+        // No rotation, no flip, all effects at defaults → no Core Image render at all.
+        XCTAssertTrue(model.processedDisplayImage() === source,
+            "With no edits the display image should be the source itself")
+    }
 }
