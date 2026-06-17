@@ -78,7 +78,8 @@ struct ContentView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
 
-                        CropOverlayView(cropRect: $model.cropRect, imageRect: imgRect)
+                        CropOverlayView(cropRect: $model.cropRect, imageRect: imgRect,
+                                        lockedAspect: model.aspectRatioValue.map { CGFloat($0) })
                     }
                 } else {
                     ImageDropZone()

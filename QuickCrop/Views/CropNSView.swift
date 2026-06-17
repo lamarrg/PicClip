@@ -6,7 +6,10 @@ final class CropNSView: NSView {
 
     var cropRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1) { didSet { needsDisplay = true } }
     var imageRect: CGRect = .zero                                    { didSet { needsDisplay = true } }
+    var lockedAspect: CGFloat?                                       { didSet { needsDisplay = true } }
     var onCropChange: ((CGRect) -> Void)?
+
+    private var enforcedAspect: CGFloat?
 
     override var isFlipped: Bool { true }
 
@@ -121,7 +124,68 @@ final class CropNSView: NSView {
         }
         let minDim = 10.0 / max(imageRect.width, imageRect.height)
         w = max(w, minDim); h = max(h, minDim)
-        return CGRect(x: x, y: y, width: w, height: h)
+
+        guard let ratio = lockedAspect, imageRect.width > 0, imageRect.height > 0 else {
+            return CGRect(x: x, y: y, width: w, height: h)
+        }
+        return aspectConstrained(handle: handle, width: w, height: h,
+                                 ratio: ratio, minDim: minDim, start: c)
+    }
+
+    /// A resize result constrained to the locked pixel aspect ratio, anchored to the
+    /// stationary corner/edge of the drag's start rect so the handle you grabbed is the
+    /// one that moves.
+    private func aspectConstrained(handle: Handle, width w: CGFloat, height h: CGFloat,
+                                   ratio: CGFloat, minDim: CGFloat, start c: CGRect) -> CGRect {
+        let k = ViewGeometry.normalizedWidthPerHeight(forAspect: ratio, imageRect: imageRect)
+
+        var nw = w, nh = h
+        switch handle {
+        case .left, .right:
+            nh = w / k                                  // width drives the height
+        case .top, .bottom:
+            nw = h * k                                  // height drives the width
+        case .topLeft, .topRight, .bottomLeft, .bottomRight:
+            // Follow the furthest drag: pick whichever axis yields the larger selection.
+            if w * (w / k) >= (h * k) * h { nh = w / k } else { nw = h * k }
+        }
+        // Hold the ratio while honoring the minimum size and the image bounds.
+        if nw < minDim { nw = minDim; nh = nw / k }
+        if nh < minDim { nh = minDim; nw = k * nh }
+        if nw > 1 { nw = 1; nh = nw / k }
+        if nh > 1 { nh = 1; nw = k * nh }
+
+        let x: CGFloat, y: CGFloat
+        switch handle {
+        case .bottomRight: x = c.minX;          y = c.minY
+        case .topLeft:     x = c.maxX - nw;     y = c.maxY - nh
+        case .topRight:    x = c.minX;          y = c.maxY - nh
+        case .bottomLeft:  x = c.maxX - nw;     y = c.minY
+        case .right:       x = c.minX;          y = c.midY - nh / 2
+        case .left:        x = c.maxX - nw;     y = c.midY - nh / 2
+        case .bottom:      x = c.midX - nw / 2; y = c.minY
+        case .top:         x = c.midX - nw / 2; y = c.maxY - nh
+        }
+        return CGRect(x: x, y: y, width: nw, height: nh)
+    }
+
+    /// Snap the current selection to the locked ratio when the lock changes or a fresh
+    /// full-frame selection appears (e.g. after loading an image). Deliberately skips
+    /// re-snapping on rotation/resize so the selection doesn't jitter while those change.
+    func enforceAspect() {
+        guard let ratio = lockedAspect, imageRect.width > 0, imageRect.height > 0 else {
+            enforcedAspect = nil
+            return
+        }
+        let isFreshFull = abs(cropRect.width - 1) < 0.0001 && abs(cropRect.height - 1) < 0.0001
+        guard enforcedAspect != ratio || isFreshFull else { return }
+        enforcedAspect = ratio
+
+        let k = ViewGeometry.normalizedWidthPerHeight(forAspect: ratio, imageRect: imageRect)
+        guard cropRect.height > 0, abs(cropRect.width / cropRect.height - k) >= 0.001 else { return }
+        let snapped = ViewGeometry.snap(cropRect, toAspect: ratio, imageRect: imageRect)
+        cropRect = snapped
+        DispatchQueue.main.async { [weak self] in self?.onCropChange?(snapped) }
     }
 
     private func clamped(_ r: CGRect) -> CGRect {

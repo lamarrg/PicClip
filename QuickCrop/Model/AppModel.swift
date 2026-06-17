@@ -35,6 +35,26 @@ final class AppModel: ObservableObject {
     // UI state — when true the canvas shows the clean cropped result (crop overlay hidden)
     @Published var cleanPreview: Bool = false
 
+    // Aspect-ratio lock for the crop selection. Free when `aspectLocked` is false; otherwise
+    // the selection holds the `aspectW : aspectH` proportion. `savedRatios` persists across
+    // launches so the user can recall ratios they use often.
+    @Published var aspectLocked: Bool = false
+    @Published var aspectW: Double = 4
+    @Published var aspectH: Double = 3
+    @Published var savedRatios: [Ratio] = [] { didSet { persistSavedRatios() } }
+
+    private let savedRatiosKey = "savedAspectRatios"
+
+    init() {
+        loadSavedRatios()
+    }
+
+    /// The locked pixel aspect ratio (W:H) the crop must hold, or nil when Free.
+    var aspectRatioValue: Double? {
+        guard aspectLocked, aspectW > 0, aspectH > 0 else { return nil }
+        return aspectW / aspectH
+    }
+
     func loadImage(_ cgImage: CGImage, metadata: [String: Any] = [:]) {
         sourceImage = cgImage
         sourceMetadata = metadata
@@ -61,6 +81,64 @@ final class AppModel: ObservableObject {
     var effectsAreDefault: Bool {
         sharpenAmount == 0 && grayscaleAmount == 0 && sepiaAmount == 0 &&
         redMultiplier == 1.0 && greenMultiplier == 1.0 && blueMultiplier == 1.0
+    }
+
+    // MARK: - Aspect ratios
+
+    /// Apply a saved ratio and turn the lock on.
+    func applyRatio(_ r: Ratio) {
+        aspectW = r.w
+        aspectH = r.h
+        aspectLocked = true
+    }
+
+    /// Save the current W:H to the recall list (ignoring invalid or duplicate ratios).
+    func saveCurrentRatio() {
+        guard aspectW > 0, aspectH > 0 else { return }
+        let r = Ratio(w: aspectW, h: aspectH)
+        if !savedRatios.contains(where: { abs($0.value - r.value) < 0.0001 }) {
+            savedRatios.append(r)
+        }
+    }
+
+    func removeRatio(_ r: Ratio) {
+        savedRatios.removeAll { $0 == r }
+    }
+
+    /// True when the current W:H is valid and not already in the saved list.
+    var canSaveCurrentRatio: Bool {
+        guard aspectW > 0, aspectH > 0 else { return false }
+        let v = aspectW / aspectH
+        return !savedRatios.contains { abs($0.value - v) < 0.0001 }
+    }
+
+    private func persistSavedRatios() {
+        if let data = try? JSONEncoder().encode(savedRatios) {
+            UserDefaults.standard.set(data, forKey: savedRatiosKey)
+        }
+    }
+
+    private func loadSavedRatios() {
+        guard let data = UserDefaults.standard.data(forKey: savedRatiosKey),
+              let decoded = try? JSONDecoder().decode([Ratio].self, from: data) else { return }
+        savedRatios = decoded
+    }
+}
+
+/// A saved width:height aspect ratio the user can recall.
+struct Ratio: Codable, Identifiable, Equatable {
+    var w: Double
+    var h: Double
+
+    var id: String { "\(w):\(h)" }
+    var value: Double { h == 0 ? 0 : w / h }
+
+    /// Display label, e.g. "4:3" (drops trailing ".0" on whole numbers).
+    var label: String {
+        func fmt(_ d: Double) -> String {
+            d == d.rounded() ? String(Int(d)) : String(format: "%g", d)
+        }
+        return "\(fmt(w)):\(fmt(h))"
     }
 }
 

@@ -57,4 +57,39 @@ enum ViewGeometry {
             height: viewRect.height / imageRect.height
         )
     }
+
+    // MARK: - Aspect-ratio locking
+
+    /// Normalized width-per-unit-height for a target pixel aspect ratio (W:H) on an image
+    /// displayed in `imageRect`. With this `k`, a normalized rect of width `k*h` and height
+    /// `h` has an on-screen / output proportion of exactly `ratio`. The conversion goes
+    /// through the image's pixel aspect because the crop rect is normalized to the image.
+    static func normalizedWidthPerHeight(forAspect ratio: CGFloat, imageRect: CGRect) -> CGFloat {
+        guard imageRect.width > 0, imageRect.height > 0, ratio > 0 else { return 1 }
+        return ratio * imageRect.height / imageRect.width
+    }
+
+    /// Reshape a normalized crop rect to the target pixel aspect ratio (W:H), keeping its
+    /// center, shrinking the longer side so it never grows past the image, clamped to 0...1.
+    static func snap(_ crop: CGRect, toAspect ratio: CGFloat, imageRect: CGRect) -> CGRect {
+        let k = normalizedWidthPerHeight(forAspect: ratio, imageRect: imageRect)
+        guard k > 0 else { return crop }
+
+        var w = crop.width
+        var h = crop.height
+        if w > k * h {
+            w = k * h          // too wide — shrink width to match ratio
+        } else {
+            h = w / k          // too tall — shrink height to match ratio
+        }
+        // Never exceed the image bounds.
+        if w > 1 { w = 1; h = w / k }
+        if h > 1 { h = 1; w = k * h }
+
+        var x = crop.midX - w / 2
+        var y = crop.midY - h / 2
+        x = max(0, min(x, 1 - w))
+        y = max(0, min(y, 1 - h))
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
 }

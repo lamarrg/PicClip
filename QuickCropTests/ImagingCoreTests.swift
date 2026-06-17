@@ -65,6 +65,48 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(back.height, normalized.height, accuracy: 0.001)
     }
 
+    // MARK: - ViewGeometry aspect locking
+
+    func testNormalizedWidthPerHeight_squareImage_returnsRatio() {
+        // Square image: normalized aspect == pixel aspect, so k == ratio.
+        let imageRect = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let k = ViewGeometry.normalizedWidthPerHeight(forAspect: 16.0 / 9.0, imageRect: imageRect)
+        XCTAssertEqual(k, 16.0 / 9.0, accuracy: 0.0001)
+    }
+
+    func testNormalizedWidthPerHeight_landscapeImage_accountsForPixelAspect() {
+        // 200x100 image. A 1:1 (square) selection must be twice as tall (normalized) as wide:
+        // k = ratio * IH/IW = 1 * 100/200 = 0.5.
+        let imageRect = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let k = ViewGeometry.normalizedWidthPerHeight(forAspect: 1.0, imageRect: imageRect)
+        XCTAssertEqual(k, 0.5, accuracy: 0.0001)
+    }
+
+    func testSnap_squareRatioOnLandscapeImage_producesSquarePixels() {
+        // 200x100 image, full-frame crop, lock to 1:1. Result must be square in *pixels*.
+        let imageRect = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let snapped = ViewGeometry.snap(CGRect(x: 0, y: 0, width: 1, height: 1),
+                                        toAspect: 1.0, imageRect: imageRect)
+        let pxW = snapped.width  * imageRect.width
+        let pxH = snapped.height * imageRect.height
+        XCTAssertEqual(pxW, pxH, accuracy: 0.01)
+        // Stays within the image and centered.
+        XCTAssertGreaterThanOrEqual(snapped.minX, -0.0001)
+        XCTAssertLessThanOrEqual(snapped.maxX, 1.0001)
+        XCTAssertEqual(snapped.midX, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(snapped.midY, 0.5, accuracy: 0.0001)
+    }
+
+    func testSnap_matchesTargetPixelRatio() {
+        // 100x100 image, lock to 3:2 → cropped pixel width/height must equal 1.5.
+        let imageRect = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let snapped = ViewGeometry.snap(CGRect(x: 0, y: 0, width: 1, height: 1),
+                                        toAspect: 3.0 / 2.0, imageRect: imageRect)
+        let pxRatio = (snapped.width * imageRect.width) / (snapped.height * imageRect.height)
+        XCTAssertEqual(pxRatio, 1.5, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(snapped.height, 1.0001)
+    }
+
     // MARK: - ImageProcessor.cropImage
 
     func testCropImage_centerQuarter() {
