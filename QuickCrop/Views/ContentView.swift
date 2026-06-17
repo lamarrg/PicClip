@@ -64,19 +64,45 @@ struct ContentView: View {
         GeometryReader { geo in
             ZStack {
                 if let img = processedDisplayImage() {
-                    let imgSize = CGSize(width: img.width, height: img.height)
-                    let imgRect = ViewGeometry.imageRect(forImageSize: imgSize, in: geo.size)
+                    if model.cleanPreview {
+                        // Clean preview: the cropped result, fit to the canvas, no overlay.
+                        let result = ImageProcessor.cropImage(img, to: model.cropRect) ?? img
+                        Image(result, scale: 1.0, label: Text(""))
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    } else {
+                        let imgSize = CGSize(width: img.width, height: img.height)
+                        let imgRect = ViewGeometry.imageRect(forImageSize: imgSize, in: geo.size)
 
-                    Image(img, scale: 1.0, label: Text(""))
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        Image(img, scale: 1.0, label: Text(""))
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
 
-                    CropOverlayView(cropRect: $model.cropRect, imageRect: imgRect)
+                        CropOverlayView(cropRect: $model.cropRect, imageRect: imgRect)
+                    }
                 } else {
                     ImageDropZone()
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .overlay(alignment: .topTrailing) {
+                if model.sourceImage != nil {
+                    previewToggle
+                }
+            }
         }
+    }
+
+    /// Toggles the canvas between editing (crop overlay visible) and a clean preview of
+    /// the cropped result. Styled like the Flip toggles, so its highlighted state signals
+    /// that preview mode is active.
+    private var previewToggle: some View {
+        Toggle(isOn: $model.cleanPreview) {
+            Label("Preview", systemImage: "eye")
+        }
+        .toggleStyle(.button)
+        .padding(10)
+        .help("Preview the cropped result (hides the crop overlay)")
     }
 
     /// Display image: rotation + flip + effects for preview.

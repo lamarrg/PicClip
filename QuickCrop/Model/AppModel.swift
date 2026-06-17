@@ -32,6 +32,9 @@ final class AppModel: ObservableObject {
     // UI state — effects controls live in a floating window when true, docked otherwise
     @Published var effectsDetached: Bool = false
 
+    // UI state — when true the canvas shows the clean cropped result (crop overlay hidden)
+    @Published var cleanPreview: Bool = false
+
     func loadImage(_ cgImage: CGImage, metadata: [String: Any] = [:]) {
         sourceImage = cgImage
         sourceMetadata = metadata
@@ -40,6 +43,7 @@ final class AppModel: ObservableObject {
         flipHorizontal = false
         flipVertical = false
         scaleFactor = 1.0
+        cleanPreview = false
         resetEffects()
     }
 
