@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
-    @StateObject private var effectsPanel = FloatingPanelController()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,10 +18,6 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 650)
-        .onChange(of: model.effectsDetached) { detached in
-            if detached { effectsPanel.present(model: model) }
-            else { effectsPanel.dismiss() }
-        }
     }
 
     // MARK: - Scale bar

@@ -127,29 +127,9 @@ struct ToolbarView: View {
         }
     }
 
-    // Effects — docked inline here, or popped out into a floating window.
-    @ViewBuilder private var effectsControls: some View {
-        HStack(spacing: 14) {
-            if model.effectsDetached {
-                Label("Effects floating", systemImage: "macwindow")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-                Button {
-                    model.effectsDetached = false
-                } label: {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                }
-                .help("Dock the Effects controls back into the window")
-            } else {
-                EffectsPanelView(axis: .horizontal)
-                Button {
-                    model.effectsDetached = true
-                } label: {
-                    Image(systemName: "macwindow")
-                }
-                .help("Pop the Effects controls out into a floating window")
-            }
-        }
+    // Effects — Sharpen / Grayscale / Sepia / RGB, docked inline in the toolbar.
+    private var effectsControls: some View {
+        EffectsPanelView()
     }
 
     // Aspect — lock the crop selection to a width:height proportion; save/recall ratios.

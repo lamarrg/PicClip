@@ -29,9 +29,6 @@ final class AppModel: ObservableObject {
     @Published var jpegQuality: Double = 0.85
     @Published var targetFileSizeKB: String = ""   // empty = no limit
 
-    // UI state — effects controls live in a floating window when true, docked otherwise
-    @Published var effectsDetached: Bool = false
-
     // UI state — when true the canvas shows the clean cropped result (crop overlay hidden)
     @Published var cleanPreview: Bool = false
 
