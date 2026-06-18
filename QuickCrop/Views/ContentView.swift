@@ -187,12 +187,14 @@ private struct OutputSizeFields: View {
 
     /// The cheap, non-editable size readout shown while dragging — plain `Text` (no NSTextField),
     /// but wrapped in the SAME bordered box as the editable fields so nothing shifts on drag
-    /// start/end.
+    /// start/end. Uses `Text(verbatim:)` so the integer isn't routed through SwiftUI's
+    /// `LocalizedStringKey` interpolation, which would add a locale thousands separator
+    /// ("1000" → "1,000") — matching the `.grouping(.never)` on the editable fields.
     private var liveReadout: some View {
         Group {
-            sizeBox { Text("\(currentWidth)") }
+            sizeBox { Text(verbatim: "\(currentWidth)") }
             Text("×").foregroundStyle(.secondary)
-            sizeBox { Text("\(currentHeight)") }
+            sizeBox { Text(verbatim: "\(currentHeight)") }
             Text("px").foregroundStyle(.secondary).font(.caption)
         }
     }
