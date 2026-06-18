@@ -58,6 +58,18 @@ enum ViewGeometry {
         )
     }
 
+    // MARK: - Output size
+
+    /// The exact integer output pixel size for a normalized crop of a source image at a uniform
+    /// scale. The on-screen size readout and the export pipeline both go through this, so the
+    /// saved file's dimensions match what the readout shows (and a locked ratio stays exact).
+    static func outputPixelSize(sourceWidth: Int, sourceHeight: Int,
+                                crop: CGRect, scale: Double) -> (width: Int, height: Int) {
+        let w = Double(sourceWidth)  * Double(crop.width)  * scale
+        let h = Double(sourceHeight) * Double(crop.height) * scale
+        return (max(1, Int(w.rounded())), max(1, Int(h.rounded())))
+    }
+
     // MARK: - Aspect-ratio locking
 
     /// Normalized width-per-unit-height for a target pixel aspect ratio (W:H) on an image

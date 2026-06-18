@@ -91,9 +91,7 @@ struct ExportPanel: View {
                     img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
                                                    vertical: model.flipVertical) ?? img
                 }
-                if model.scaleFactor != 1.0 {
-                    img = ImageProcessor.scaleImage(img, factor: model.scaleFactor) ?? img
-                }
+                img = resizedToOutput(img, source: source, model: model, crop: cropState.rect)
                 if model.sharpenAmount > 0 {
                     img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
                 }
@@ -130,6 +128,25 @@ struct ExportPanel: View {
 
 }
 
+/// Size the cropped (and possibly rotated/flipped) image to the exact dimensions shown in the
+/// size readout. With no rotation the image is resized straight to `ViewGeometry.outputPixelSize`,
+/// which corrects the sub-pixel drift that integer cropping + a float scale factor would otherwise
+/// leave (so a locked 1000:300 lands on exactly 1000×300, matching the readout). Under an arbitrary
+/// rotation the image has already been rotated to a different bounding box and the readout is
+/// rotation-unaware (a documented quirk), so fall back to the uniform scale factor there.
+@MainActor
+private func resizedToOutput(_ img: CGImage, source: CGImage,
+                             model: AppModel, crop: CGRect) -> CGImage {
+    if model.rotationAngle != 0 {
+        guard model.scaleFactor != 1.0 else { return img }
+        return ImageProcessor.scaleImage(img, factor: model.scaleFactor) ?? img
+    }
+    let target = ViewGeometry.outputPixelSize(sourceWidth: source.width, sourceHeight: source.height,
+                                              crop: crop, scale: model.scaleFactor)
+    guard img.width != target.width || img.height != target.height else { return img }
+    return ImageProcessor.resize(img, toWidth: target.width, height: target.height) ?? img
+}
+
 // MARK: - Drag handle
 
 struct DragToExportButton: NSViewRepresentable {
@@ -148,7 +165,8 @@ struct DragToExportButton: NSViewRepresentable {
 
     @MainActor
     private func buildData(model: AppModel, cropState: CropState) -> (data: Data, format: ExportFormat)? {
-        guard var img = model.sourceImage else { return nil }
+        guard let source = model.sourceImage else { return nil }
+        var img = source
         img = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
         if model.rotationAngle != 0 {
             img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
@@ -157,9 +175,7 @@ struct DragToExportButton: NSViewRepresentable {
             img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
                                            vertical: model.flipVertical) ?? img
         }
-        if model.scaleFactor != 1.0 {
-            img = ImageProcessor.scaleImage(img, factor: model.scaleFactor) ?? img
-        }
+        img = resizedToOutput(img, source: source, model: model, crop: cropState.rect)
         if model.sharpenAmount > 0 {
             img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
         }

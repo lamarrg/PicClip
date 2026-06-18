@@ -68,6 +68,23 @@ enum ImageProcessor {
         return ciContext.createCGImage(output, from: output.extent)
     }
 
+    /// Resize to exact integer pixel dimensions using Lanczos. Unlike `scaleImage(factor:)`,
+    /// which inherits Core Image's rounded output extent, this renders into an explicit
+    /// `width × height` rect so the result is precisely those dimensions — used by export so the
+    /// saved file matches the size readout exactly. Non-uniform scale is allowed (it absorbs the
+    /// sub-pixel difference left by integer cropping), but stays sub-pixel in practice.
+    static func resize(_ image: CGImage, toWidth width: Int, height: Int) -> CGImage? {
+        guard width > 0, height > 0, image.height > 0, image.width > 0 else { return nil }
+        let scaleY = Double(height) / Double(image.height)
+        let aspect = (Double(width) / Double(image.width)) / scaleY
+        guard let filter = CIFilter(name: "CILanczosScaleTransform") else { return nil }
+        filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        filter.setValue(scaleY, forKey: kCIInputScaleKey)
+        filter.setValue(aspect, forKey: kCIInputAspectRatioKey)
+        guard let output = filter.outputImage else { return nil }
+        return ciContext.createCGImage(output, from: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
     // MARK: - Effects
 
     /// Sharpen using CISharpenLuminance. amount=0 returns the original unchanged.

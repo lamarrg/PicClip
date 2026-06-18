@@ -107,6 +107,58 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(snapped.height, 1.0001)
     }
 
+    func testSnap_outputSizeHonorsRatioExactly_acrossImageSizes() {
+        // Regression for the "1000:300 came out 1000x302" report: once the selection is snapped
+        // to the lock, the output size readout (snap → base output px → uniform scale to a target
+        // width → round) must land on an exact 1000x300, regardless of the source dimensions.
+        let ratio = 1000.0 / 300.0
+        let sizes: [(Int, Int)] = [(4032, 3024), (3024, 4032), (6000, 4000),
+                                   (1920, 1080), (1234, 567), (4096, 2731)]
+        for (iw, ih) in sizes {
+            let imageRect = CGRect(x: 0, y: 0, width: CGFloat(iw), height: CGFloat(ih))
+            let snapped = ViewGeometry.snap(CGRect(x: 0, y: 0, width: 1, height: 1),
+                                            toAspect: ratio, imageRect: imageRect)
+            let baseW = Double(iw) * Double(snapped.width)
+            let scale = min(max(1000.0 / baseW, 0.1), 4.0)   // user types width = 1000
+            let out = ViewGeometry.outputPixelSize(sourceWidth: iw, sourceHeight: ih,
+                                                   crop: snapped, scale: scale)
+            XCTAssertEqual(out.width,  1000, "width for \(iw)x\(ih)")
+            XCTAssertEqual(out.height, 300,  "height for \(iw)x\(ih)")
+        }
+    }
+
+    func testResize_producesExactDimensions() {
+        let source  = Self.makeTestImage(width: 4032, height: 1210)
+        let resized = ImageProcessor.resize(source, toWidth: 1000, height: 300)
+        XCTAssertEqual(resized?.width,  1000)
+        XCTAssertEqual(resized?.height, 300)
+    }
+
+    func testExportPipeline_outputMatchesReadout_lockedRatio() {
+        // End-to-end: crop a real source to a snapped 1000:300 selection, then resize to the
+        // shared output size — the file dimensions must equal the readout exactly (regression for
+        // "readout 1000×300 but exported file 1004×303"), where integer cropping + a float scale
+        // factor used to drift.
+        let ratio = 1000.0 / 300.0
+        let sizes: [(Int, Int)] = [(4032, 3024), (6000, 4000), (3024, 4032)]
+        for (iw, ih) in sizes {
+            let source = Self.makeTestImage(width: iw, height: ih)
+            let imageRect = CGRect(x: 0, y: 0, width: CGFloat(iw), height: CGFloat(ih))
+            let snapped = ViewGeometry.snap(CGRect(x: 0, y: 0, width: 1, height: 1),
+                                            toAspect: ratio, imageRect: imageRect)
+            let baseW = Double(iw) * Double(snapped.width)
+            let scale = min(max(1000.0 / baseW, 0.1), 4.0)
+            let target = ViewGeometry.outputPixelSize(sourceWidth: iw, sourceHeight: ih,
+                                                      crop: snapped, scale: scale)
+            let cropped = ImageProcessor.cropImage(source, to: snapped)!
+            let file    = ImageProcessor.resize(cropped, toWidth: target.width, height: target.height)
+            XCTAssertEqual(file?.width,  target.width,  "file width for \(iw)x\(ih)")
+            XCTAssertEqual(file?.height, target.height, "file height for \(iw)x\(ih)")
+            XCTAssertEqual(file?.width,  1000, "exact width for \(iw)x\(ih)")
+            XCTAssertEqual(file?.height, 300,  "exact height for \(iw)x\(ih)")
+        }
+    }
+
     // MARK: - ImageProcessor.cropImage
 
     func testCropImage_centerQuarter() {

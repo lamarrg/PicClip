@@ -42,14 +42,14 @@ struct ContentView: View {
                 Divider().frame(height: 16)
                 // Editable output size: type a target width or height in px and the scale is
                 // set to produce it, holding the crop's aspect ratio (the other axis follows).
-                TextField("", value: outputWidthBinding, format: .number)
+                TextField("", value: outputWidthBinding, format: .number.grouping(.never))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
                     .frame(width: 64)
                     .help("Output width in pixels — sets the scale, keeping the crop's aspect ratio")
                 Text("×").foregroundStyle(.secondary)
-                TextField("", value: outputHeightBinding, format: .number)
+                TextField("", value: outputHeightBinding, format: .number.grouping(.never))
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
@@ -74,11 +74,16 @@ struct ContentView: View {
         return (w, h)
     }
 
-    /// Output width in px ↔ scale. Reading derives from the current scale; typing sets the
-    /// scale to hit that width, clamped to the slider's 10–400% range (height follows).
+    /// Output width in px ↔ scale. Reading goes through `ViewGeometry.outputPixelSize` — the same
+    /// function the export pipeline targets — so the readout matches the saved file exactly.
+    /// Typing sets the scale to hit that width, clamped to the slider's 10–400% range.
     private var outputWidthBinding: Binding<Int> {
         Binding(
-            get: { baseOutputSize.map { max(1, Int(($0.w * model.scaleFactor).rounded())) } ?? 0 },
+            get: {
+                guard let img = model.sourceImage else { return 0 }
+                return ViewGeometry.outputPixelSize(sourceWidth: img.width, sourceHeight: img.height,
+                                                    crop: cropState.rect, scale: model.scaleFactor).width
+            },
             set: { newW in
                 guard let base = baseOutputSize, newW > 0 else { return }
                 model.scaleFactor = min(max(Double(newW) / base.w, 0.1), 4.0)
@@ -89,7 +94,11 @@ struct ContentView: View {
     /// Output height in px ↔ scale (mirror of `outputWidthBinding`).
     private var outputHeightBinding: Binding<Int> {
         Binding(
-            get: { baseOutputSize.map { max(1, Int(($0.h * model.scaleFactor).rounded())) } ?? 0 },
+            get: {
+                guard let img = model.sourceImage else { return 0 }
+                return ViewGeometry.outputPixelSize(sourceWidth: img.width, sourceHeight: img.height,
+                                                    crop: cropState.rect, scale: model.scaleFactor).height
+            },
             set: { newH in
                 guard let base = baseOutputSize, newH > 0 else { return }
                 model.scaleFactor = min(max(Double(newH) / base.h, 0.1), 4.0)
@@ -118,7 +127,8 @@ struct ContentView: View {
                             .aspectRatio(contentMode: .fit)
 
                         CropOverlayView(cropRect: $cropState.rect, imageRect: imgRect,
-                                        lockedAspect: model.aspectRatioValue.map { CGFloat($0) })
+                                        lockedAspect: model.aspectRatioValue.map { CGFloat($0) },
+                                        rotationActive: model.rotationAngle != 0)
                     }
                 } else {
                     ImageDropZone()

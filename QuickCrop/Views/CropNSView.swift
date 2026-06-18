@@ -7,6 +7,7 @@ final class CropNSView: NSView {
     var cropRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1) { didSet { needsDisplay = true } }
     var imageRect: CGRect = .zero                                    { didSet { needsDisplay = true } }
     var lockedAspect: CGFloat?                                       { didSet { needsDisplay = true } }
+    var rotationActive: Bool = false
     var onCropChange: ((CGRect) -> Void)?
 
     private var enforcedAspect: CGFloat?
@@ -169,20 +170,24 @@ final class CropNSView: NSView {
         return CGRect(x: x, y: y, width: nw, height: nh)
     }
 
-    /// Snap the current selection to the locked ratio when the lock changes or a fresh
-    /// full-frame selection appears (e.g. after loading an image). Deliberately skips
-    /// re-snapping on rotation/resize so the selection doesn't jitter while those change.
+    /// Hold the selection to the locked ratio. Snaps when the lock/ratio changes, when a fresh
+    /// full-frame selection appears (e.g. after loading an image), or whenever the selection has
+    /// drifted off the locked ratio — so the output always matches the lock. Deliberately skips
+    /// the drift re-snap while a rotation is applied, where the target ratio `k` shifts every
+    /// frame and re-snapping would make the selection jitter. See known-issues.md.
     func enforceAspect() {
-        guard let ratio = lockedAspect, imageRect.width > 0, imageRect.height > 0 else {
+        guard let ratio = lockedAspect, imageRect.width > 0, imageRect.height > 0,
+              cropRect.height > 0 else {
             enforcedAspect = nil
             return
         }
-        let isFreshFull = abs(cropRect.width - 1) < 0.0001 && abs(cropRect.height - 1) < 0.0001
-        guard enforcedAspect != ratio || isFreshFull else { return }
-        enforcedAspect = ratio
-
         let k = ViewGeometry.normalizedWidthPerHeight(forAspect: ratio, imageRect: imageRect)
-        guard cropRect.height > 0, abs(cropRect.width / cropRect.height - k) >= 0.001 else { return }
+        let offRatio    = abs(cropRect.width / cropRect.height - k) >= 0.001
+        let lockChanged = enforcedAspect != ratio
+        let isFreshFull = abs(cropRect.width - 1) < 0.0001 && abs(cropRect.height - 1) < 0.0001
+        enforcedAspect  = ratio
+
+        guard offRatio, lockChanged || isFreshFull || !rotationActive else { return }
         let snapped = ViewGeometry.snap(cropRect, toAspect: ratio, imageRect: imageRect)
         cropRect = snapped
         DispatchQueue.main.async { [weak self] in self?.onCropChange?(snapped) }
