@@ -109,6 +109,11 @@ struct ContentView: View {
                 }
             }
         }
+        // A small inset so the canvas (and the crop overlay, which is positioned from the
+        // GeometryReader's size) doesn't butt right up against the toolbar/scale-bar dividers.
+        // Applied outside the GeometryReader so geo.size already reflects the inset — keeps the
+        // displayed image and the overlay's imageRect in the same coordinate space.
+        .padding(8)
     }
 
     /// The display rect of the processed (rotated/flipped) image inside `size`, for placing the
