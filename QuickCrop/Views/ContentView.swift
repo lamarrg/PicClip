@@ -185,38 +185,48 @@ private struct OutputSizeFields: View {
         }
     }
 
-    /// The cheap, non-editable size readout shown while dragging — plain `Text`, no NSTextField.
+    /// The cheap, non-editable size readout shown while dragging — plain `Text` (no NSTextField),
+    /// but wrapped in the SAME bordered box as the editable fields so nothing shifts on drag
+    /// start/end.
     private var liveReadout: some View {
         Group {
-            Text("\(currentWidth)")
-                .monospacedDigit()
-                .frame(width: 64, alignment: .trailing)
+            sizeBox { Text("\(currentWidth)") }
             Text("×").foregroundStyle(.secondary)
-            Text("\(currentHeight)")
-                .monospacedDigit()
-                .frame(width: 64, alignment: .trailing)
+            sizeBox { Text("\(currentHeight)") }
             Text("px").foregroundStyle(.secondary).font(.caption)
         }
     }
 
     /// The editable W × H fields shown when not dragging — typing a value sets the uniform scale.
+    /// Uses the same `sizeBox` as the live readout (a plain TextField inside it), so swapping
+    /// between this and `liveReadout` produces no border/size shift.
     private var editableFields: some View {
         Group {
-            TextField("", value: outputWidthBinding, format: .number.grouping(.never))
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .frame(width: 64)
-                .help("Output width in pixels — sets the scale, keeping the crop's aspect ratio")
+            sizeBox {
+                TextField("", value: outputWidthBinding, format: .number.grouping(.never))
+                    .textFieldStyle(.plain)
+                    .help("Output width in pixels — sets the scale, keeping the crop's aspect ratio")
+            }
             Text("×").foregroundStyle(.secondary)
-            TextField("", value: outputHeightBinding, format: .number.grouping(.never))
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .frame(width: 64)
-                .help("Output height in pixels — sets the scale, keeping the crop's aspect ratio")
+            sizeBox {
+                TextField("", value: outputHeightBinding, format: .number.grouping(.never))
+                    .textFieldStyle(.plain)
+                    .help("Output height in pixels — sets the scale, keeping the crop's aspect ratio")
+            }
             Text("px").foregroundStyle(.secondary).font(.caption)
         }
+    }
+
+    /// A fixed-size, rounded-border box used identically for both the live `Text` and the editable
+    /// `TextField`, so the readout's footprint never changes between dragging and idle.
+    @ViewBuilder private func sizeBox<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .frame(width: 54, height: 22, alignment: .trailing)
+            .padding(.horizontal, 5)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .textBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(nsColor: .separatorColor)))
     }
 
     /// The current output width/height in px (same source the export targets), or 0 with no image.
