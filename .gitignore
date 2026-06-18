@@ -8,6 +8,8 @@ DerivedData/
 *.xcarchive
 *.dSYM.zip
 *.dSYM
+# Built app bundles (e.g. the Release copy made to test performance)
+*.app/
 
 # macOS
 .DS_Store
