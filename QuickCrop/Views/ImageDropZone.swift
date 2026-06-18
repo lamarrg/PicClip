@@ -18,7 +18,9 @@ struct ImageDropZone: View {
             }
         }
         .contentShape(Rectangle())
-        .onDrop(of: [.fileURL, .image], isTargeted: $isTargeted, perform: handleDrop)
+        .onDrop(of: [.fileURL, .image], isTargeted: $isTargeted) {
+            ImageDropZone.handleDrop($0, into: model)
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 6)
                 .stroke(isTargeted ? Color.accentColor : Color.clear, lineWidth: 2)
@@ -33,20 +35,24 @@ struct ImageDropZone: View {
             Text("Drop an image here")
                 .font(.title2)
                 .foregroundStyle(.secondary)
-            Button("Open Image…", action: openPanel)
+            Button("Open Image…") { ImageDropZone.openPanel(into: model) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+    // MARK: - Reusable loading (also used by the File ▸ Open command and the canvas
+    // drag-to-replace, so a new image can be loaded after one is already open).
+
+    @discardableResult
+    static func handleDrop(_ providers: [NSItemProvider], into model: AppModel) -> Bool {
         guard let provider = providers.first else { return false }
 
         if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) { item, _ in
                 guard let data = item as? Data,
                       let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                Task { @MainActor in loadImage(from: url) }
+                Task { @MainActor in loadImage(from: url, into: model) }
             }
             return true
         }
@@ -65,18 +71,18 @@ struct ImageDropZone: View {
         return false
     }
 
-    private func openPanel() {
+    static func openPanel(into model: AppModel) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image, .jpeg, .png, .tiff, .gif,
                                      UTType(filenameExtension: "heic") ?? .image]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        loadImage(from: url)
+        loadImage(from: url, into: model)
     }
 
     @MainActor
-    private func loadImage(from url: URL) {
+    static func loadImage(from url: URL, into model: AppModel) {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
         let meta = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]) ?? [:]

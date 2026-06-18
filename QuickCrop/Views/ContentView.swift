@@ -1,8 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var cropState: CropState
+    @State private var isDropTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -135,6 +137,17 @@ struct ContentView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            // Drag a new image onto the canvas to replace the current one (the in-canvas drop
+            // zone only shows before the first image is loaded). Also available via File ▸ Open.
+            .onDrop(of: [.fileURL, .image], isTargeted: $isDropTargeted) {
+                ImageDropZone.handleDrop($0, into: model)
+            }
+            .overlay {
+                if isDropTargeted && model.sourceImage != nil {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color.accentColor, lineWidth: 3)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if model.sourceImage != nil {
                     previewToggle
