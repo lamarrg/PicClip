@@ -208,6 +208,13 @@ final class AppModel: ObservableObject {
 @MainActor
 final class CropState: ObservableObject {
     @Published var rect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    // True only while the user is actively dragging the crop selection/handles. The live
+    // output-size readout watches this so it can show a cheap `Text` during the drag (instead of
+    // an NSTextField-backed editable `TextField`, whose ~100×/sec reconciliation is what made the
+    // drag stutter) and swap back to the editable fields the instant the drag ends. See
+    // known-issues.md / decisions.md (2026-06-17, crop-drag stutter — TextField bridge cost).
+    @Published var isDragging: Bool = false
 }
 
 /// A saved width:height aspect ratio the user can recall.

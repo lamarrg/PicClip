@@ -3,11 +3,38 @@ import SwiftUI
 struct ToolbarView: View {
     @EnvironmentObject var model: AppModel
 
+    // The available toolbar width, read via a background GeometryReader. The arrangement is chosen
+    // from this @State rather than ViewThatFits: ViewThatFits speculatively re-measures ALL of its
+    // candidate layouts (each containing the heavy effects bar) on every layout pass, and a
+    // crop-resize drag triggers a layout pass per tick — that re-measurement was the stutter.
+    // Choosing by width means the effects bar renders once and isn't re-measured during a drag
+    // (the toolbar's width doesn't change while you resize the crop).
+    @State private var availableWidth: CGFloat = 1000
+
     var body: some View {
-        // The toolbar wraps instead of clipping: when the window is too narrow to fit
-        // every group on one row, ViewThatFits picks a stacked arrangement so all tools
-        // stay visible (no horizontal scrolling, no controls falling off the edge).
-        ViewThatFits(in: .horizontal) {
+        arrangement
+            .padding(.horizontal)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(widthReader)
+            .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// Reads the toolbar's width without affecting layout, updating `availableWidth` only when it
+    /// actually changes (a window resize) — never during a crop drag.
+    private var widthReader: some View {
+        GeometryReader { geo in
+            Color.clear
+                .onAppear { availableWidth = geo.size.width }
+                .onChange(of: geo.size.width) { newWidth in availableWidth = newWidth }
+        }
+    }
+
+    /// The toolbar groups laid out for the current width — wraps to more rows as it narrows, so
+    /// every control stays visible (no clipping, no horizontal scrolling). Thresholds are biased
+    /// high so a row only stays unwrapped when it comfortably fits.
+    @ViewBuilder private var arrangement: some View {
+        if availableWidth >= 1520 {
             // Wide — everything on one row.
             HStack(spacing: 14) {
                 rotateControls
@@ -18,7 +45,7 @@ struct ToolbarView: View {
                 groupDivider
                 effectsControls
             }
-
+        } else if availableWidth >= 880 {
             // Rotate + Flip + Aspect on one row, Effects drops below.
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 14) {
@@ -30,7 +57,7 @@ struct ToolbarView: View {
                 }
                 effectsControls
             }
-
+        } else if availableWidth >= 600 {
             // Two rows of pairs.
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 14) {
@@ -44,7 +71,7 @@ struct ToolbarView: View {
                     effectsControls
                 }
             }
-
+        } else {
             // Narrow — each group on its own row.
             VStack(alignment: .leading, spacing: 8) {
                 rotateControls
@@ -53,10 +80,6 @@ struct ToolbarView: View {
                 effectsControls
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     // MARK: - Tool groups

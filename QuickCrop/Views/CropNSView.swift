@@ -4,11 +4,22 @@ import AppKit
 // isFlipped = true: y=0 at top, matching image coordinate space.
 final class CropNSView: NSView {
 
-    var cropRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1) { didSet { needsDisplay = true } }
-    var imageRect: CGRect = .zero                                    { didSet { needsDisplay = true } }
-    var lockedAspect: CGFloat?                                       { didSet { needsDisplay = true } }
+    // Only redraw when a value actually changes — the SwiftUI round-trip re-sets cropRect to the
+    // value mouseDragged already applied, so an unguarded didSet would redraw twice per drag tick.
+    var cropRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1) {
+        didSet { if cropRect != oldValue { needsDisplay = true } }
+    }
+    var imageRect: CGRect = .zero {
+        didSet { if imageRect != oldValue { needsDisplay = true } }
+    }
+    var lockedAspect: CGFloat? {
+        didSet { if lockedAspect != oldValue { needsDisplay = true } }
+    }
     var rotationActive: Bool = false
     var onCropChange: ((CGRect) -> Void)?
+    // Fired true on mouseDown / false on mouseUp so the live size readout can drop its
+    // NSTextField-backed editable fields for a cheap `Text` during the drag.
+    var onDragStateChange: ((Bool) -> Void)?
 
     private var enforcedAspect: CGFloat?
 
@@ -77,6 +88,10 @@ final class CropNSView: NSView {
     private var dragStart: NSPoint?
     private var dragStartCrop: CGRect?
     private var activeHandle: Handle?
+    // Tracks whether onDragStateChange(true) has already fired for the current gesture, so the
+    // readout swaps to a cheap `Text` exactly once per drag (on the first move that actually
+    // changes the crop) rather than on every plain click.
+    private var dragStateNotified = false
 
     override func mouseDown(with event: NSEvent) {
         let pt  = convert(event.locationInWindow, from: nil)
@@ -104,11 +119,19 @@ final class CropNSView: NSView {
             }
         }
         cropRect = clamped(updated)
+        if !dragStateNotified {
+            dragStateNotified = true
+            onDragStateChange?(true)   // first real move: swap readout to a cheap Text
+        }
         onCropChange?(cropRect)
     }
 
     override func mouseUp(with event: NSEvent) {
         dragStart = nil; dragStartCrop = nil; activeHandle = nil
+        if dragStateNotified {
+            dragStateNotified = false
+            onDragStateChange?(false)   // drag ended: restore the editable size fields
+        }
     }
 
     private func applied(handle: Handle, dx: Double, dy: Double, to c: CGRect) -> CGRect {

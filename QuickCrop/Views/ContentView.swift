@@ -3,8 +3,19 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject var model: AppModel
-    @EnvironmentObject var cropState: CropState
+    // Held WITHOUT observation (plain `let`, not @EnvironmentObject) so a crop-selection drag —
+    // which republishes `cropState` dozens of times/sec — does NOT re-run ContentView.body (its
+    // GeometryReader + ViewThatFits toolbar re-evaluation cost ~260ms/move = the stutter). The
+    // overlay updates itself natively during a drag; only the small `OutputSizeFields` subview
+    // observes cropState to keep the live px readout updating.
+    let cropState: CropState
     @State private var isDropTargeted = false
+
+    /// A binding to the crop rect built by hand (cropState isn't observed here, so `$cropState`
+    /// isn't available). Reads/writes pass straight through to the shared object.
+    private var cropBinding: Binding<CGRect> {
+        Binding(get: { cropState.rect }, set: { cropState.rect = $0 })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,22 +53,9 @@ struct ContentView: View {
                 .frame(width: 44, alignment: .trailing)
             if model.sourceImage != nil {
                 Divider().frame(height: 16)
-                // Editable output size: type a target width or height in px and the scale is
-                // set to produce it, holding the crop's aspect ratio (the other axis follows).
-                TextField("", value: outputWidthBinding, format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .frame(width: 64)
-                    .help("Output width in pixels — sets the scale, keeping the crop's aspect ratio")
-                Text("×").foregroundStyle(.secondary)
-                TextField("", value: outputHeightBinding, format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .frame(width: 64)
-                    .help("Output height in pixels — sets the scale, keeping the crop's aspect ratio")
-                Text("px").foregroundStyle(.secondary).font(.caption)
+                // The live output-size fields are their own view so they (and only they) re-render
+                // on a crop drag — not the whole ContentView.
+                OutputSizeFields()
             }
             Spacer()
         }
@@ -66,71 +64,28 @@ struct ContentView: View {
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    /// The crop's output size at 100% scale (the source dimensions times the normalized crop),
-    /// nil when there's no image. The editable px fields convert against this.
-    private var baseOutputSize: (w: Double, h: Double)? {
-        guard let img = model.sourceImage else { return nil }
-        let w = Double(img.width)  * cropState.rect.width
-        let h = Double(img.height) * cropState.rect.height
-        guard w > 0, h > 0 else { return nil }
-        return (w, h)
-    }
-
-    /// Output width in px ↔ scale. Reading goes through `ViewGeometry.outputPixelSize` — the same
-    /// function the export pipeline targets — so the readout matches the saved file exactly.
-    /// Typing sets the scale to hit that width, clamped to the slider's 10–400% range.
-    private var outputWidthBinding: Binding<Int> {
-        Binding(
-            get: {
-                guard let img = model.sourceImage else { return 0 }
-                return ViewGeometry.outputPixelSize(sourceWidth: img.width, sourceHeight: img.height,
-                                                    crop: cropState.rect, scale: model.scaleFactor).width
-            },
-            set: { newW in
-                guard let base = baseOutputSize, newW > 0 else { return }
-                model.scaleFactor = min(max(Double(newW) / base.w, 0.1), 4.0)
-            }
-        )
-    }
-
-    /// Output height in px ↔ scale (mirror of `outputWidthBinding`).
-    private var outputHeightBinding: Binding<Int> {
-        Binding(
-            get: {
-                guard let img = model.sourceImage else { return 0 }
-                return ViewGeometry.outputPixelSize(sourceWidth: img.width, sourceHeight: img.height,
-                                                    crop: cropState.rect, scale: model.scaleFactor).height
-            },
-            set: { newH in
-                guard let base = baseOutputSize, newH > 0 else { return }
-                model.scaleFactor = min(max(Double(newH) / base.h, 0.1), 4.0)
-            }
-        )
-    }
-
     // MARK: - Image area
 
     private var imageArea: some View {
         GeometryReader { geo in
             ZStack {
-                if let img = model.processedDisplayImage() {
+                if model.sourceImage != nil {
                     if model.cleanPreview {
                         // Clean preview: the cropped result, fit to the canvas, no overlay.
-                        let result = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
-                        Image(result, scale: 1.0, label: Text(""))
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
+                        CleanPreviewImage()
                     } else {
-                        let imgSize = CGSize(width: img.width, height: img.height)
-                        let imgRect = ViewGeometry.imageRect(forImageSize: imgSize, in: geo.size)
-
-                        Image(img, scale: 1.0, label: Text(""))
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-
-                        CropOverlayView(cropRect: $cropState.rect, imageRect: imgRect,
-                                        lockedAspect: model.aspectRatioValue.map { CGFloat($0) },
-                                        rotationActive: model.rotationAngle != 0)
+                        // The base image observes only `model`, so dragging the crop selection
+                        // (which republishes `cropState`, not `model`) no longer re-hands the
+                        // full-resolution bitmap to SwiftUI's renderer every move — the selection
+                        // is drawn natively by CropNSView. It re-renders only on a model change
+                        // (rotate/flip/effects/new image).
+                        CanvasImage()
+                        if let imgRect = processedImageRect(in: geo.size) {
+                            CropOverlayView(cropRect: cropBinding, imageRect: imgRect,
+                                            lockedAspect: model.aspectRatioValue.map { CGFloat($0) },
+                                            rotationActive: model.rotationAngle != 0,
+                                            onDragStateChange: { cropState.isDragging = $0 })
+                        }
                     }
                 } else {
                     ImageDropZone()
@@ -156,6 +111,14 @@ struct ContentView: View {
         }
     }
 
+    /// The display rect of the processed (rotated/flipped) image inside `size`, for placing the
+    /// crop overlay. Uses the memoized render, so it's cheap to call on every crop tick.
+    private func processedImageRect(in size: CGSize) -> CGRect? {
+        guard let img = model.processedDisplayImage() else { return nil }
+        return ViewGeometry.imageRect(forImageSize: CGSize(width: img.width, height: img.height),
+                                      in: size)
+    }
+
     /// Toggles the canvas between editing (crop overlay visible) and a clean preview of
     /// the cropped result. Styled like the Flip toggles, so its highlighted state signals
     /// that preview mode is active.
@@ -166,5 +129,131 @@ struct ContentView: View {
         .toggleStyle(.button)
         .padding(10)
         .help("Preview the cropped result (hides the crop overlay)")
+    }
+}
+
+/// The base canvas image (source with rotation/flip/effects applied). Observes only `AppModel`,
+/// so a crop-selection drag — which republishes `CropState`, not `AppModel` — does not re-render
+/// it. This keeps the full-resolution bitmap from being re-handed to the renderer every move;
+/// the selection itself is drawn natively by CropNSView.
+private struct CanvasImage: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        if let img = model.processedDisplayImage() {
+            Image(img, scale: 1.0, label: Text(""))
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+        }
+    }
+}
+
+/// The clean-preview image: the processed image cropped to the current selection, fit to the
+/// canvas with no overlay. This one does depend on the crop, but preview is a static view mode
+/// (the selection isn't being dragged), so re-rendering on crop change is fine.
+private struct CleanPreviewImage: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cropState: CropState
+    var body: some View {
+        if let img = model.processedDisplayImage() {
+            let result = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
+            Image(result, scale: 1.0, label: Text(""))
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+        }
+    }
+}
+
+/// The editable live output-size fields (W × H px). Observes `cropState`, so a crop drag
+/// re-renders only this small view — not the toolbar/canvas/export. Reads go through
+/// `ViewGeometry.outputPixelSize` (the same size the export targets) so the readout matches the
+/// saved file; typing a value sets the uniform scale to hit it, clamped to the 10–400% range.
+private struct OutputSizeFields: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var cropState: CropState
+
+    var body: some View {
+        // While the selection is being dragged, the readout re-renders dozens of times/sec. An
+        // NSTextField-backed editable `TextField` is expensive to reconcile at that rate (it was
+        // the crop-drag stutter), so show a cheap `Text` during the drag and restore the editable
+        // fields the instant it ends. The numbers stay live throughout.
+        Group {
+            if cropState.isDragging {
+                liveReadout
+            } else {
+                editableFields
+            }
+        }
+    }
+
+    /// The cheap, non-editable size readout shown while dragging — plain `Text`, no NSTextField.
+    private var liveReadout: some View {
+        Group {
+            Text("\(currentWidth)")
+                .monospacedDigit()
+                .frame(width: 64, alignment: .trailing)
+            Text("×").foregroundStyle(.secondary)
+            Text("\(currentHeight)")
+                .monospacedDigit()
+                .frame(width: 64, alignment: .trailing)
+            Text("px").foregroundStyle(.secondary).font(.caption)
+        }
+    }
+
+    /// The editable W × H fields shown when not dragging — typing a value sets the uniform scale.
+    private var editableFields: some View {
+        Group {
+            TextField("", value: outputWidthBinding, format: .number.grouping(.never))
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 64)
+                .help("Output width in pixels — sets the scale, keeping the crop's aspect ratio")
+            Text("×").foregroundStyle(.secondary)
+            TextField("", value: outputHeightBinding, format: .number.grouping(.never))
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 64)
+                .help("Output height in pixels — sets the scale, keeping the crop's aspect ratio")
+            Text("px").foregroundStyle(.secondary).font(.caption)
+        }
+    }
+
+    /// The current output width/height in px (same source the export targets), or 0 with no image.
+    private var currentWidth: Int { currentOutputSize?.width ?? 0 }
+    private var currentHeight: Int { currentOutputSize?.height ?? 0 }
+    private var currentOutputSize: (width: Int, height: Int)? {
+        guard let img = model.sourceImage else { return nil }
+        return ViewGeometry.outputPixelSize(sourceWidth: img.width, sourceHeight: img.height,
+                                            crop: cropState.rect, scale: model.scaleFactor)
+    }
+
+    /// The crop's output size at 100% scale (source dims × normalized crop), nil with no image.
+    private var baseOutputSize: (w: Double, h: Double)? {
+        guard let img = model.sourceImage else { return nil }
+        let w = Double(img.width)  * cropState.rect.width
+        let h = Double(img.height) * cropState.rect.height
+        guard w > 0, h > 0 else { return nil }
+        return (w, h)
+    }
+
+    private var outputWidthBinding: Binding<Int> {
+        Binding(
+            get: { currentWidth },
+            set: { newW in
+                guard let base = baseOutputSize, newW > 0 else { return }
+                model.scaleFactor = min(max(Double(newW) / base.w, 0.1), 4.0)
+            }
+        )
+    }
+
+    private var outputHeightBinding: Binding<Int> {
+        Binding(
+            get: { currentHeight },
+            set: { newH in
+                guard let base = baseOutputSize, newH > 0 else { return }
+                model.scaleFactor = min(max(Double(newH) / base.h, 0.1), 4.0)
+            }
+        )
     }
 }

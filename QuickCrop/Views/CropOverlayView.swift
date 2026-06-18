@@ -9,6 +9,9 @@ struct CropOverlayView: NSViewRepresentable {
     // ratio `k`) shifts, so re-snapping a locked selection would make it jitter. Passed through
     // so enforceAspect skips the drift re-snap while rotating. See known-issues.md.
     var rotationActive: Bool = false
+    // Called true while the user actively drags the selection, false when the drag ends, so the
+    // live size readout can use a cheap `Text` during the drag instead of editable TextFields.
+    var onDragStateChange: ((Bool) -> Void)? = nil
 
     func makeNSView(context: Context) -> CropNSView {
         let view = CropNSView()
@@ -17,11 +20,13 @@ struct CropOverlayView: NSViewRepresentable {
         view.lockedAspect = lockedAspect
         view.rotationActive = rotationActive
         view.onCropChange = { context.coordinator.cropRect.wrappedValue = $0 }
+        view.onDragStateChange = { context.coordinator.onDragStateChange?($0) }
         view.enforceAspect()
         return view
     }
 
     func updateNSView(_ nsView: CropNSView, context: Context) {
+        context.coordinator.onDragStateChange = onDragStateChange
         nsView.imageRect = imageRect
         nsView.cropRect  = cropRect
         nsView.lockedAspect = lockedAspect
@@ -29,10 +34,16 @@ struct CropOverlayView: NSViewRepresentable {
         nsView.enforceAspect()
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(cropRect: $cropRect) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(cropRect: $cropRect, onDragStateChange: onDragStateChange)
+    }
 
     final class Coordinator {
         var cropRect: Binding<CGRect>
-        init(cropRect: Binding<CGRect>) { self.cropRect = cropRect }
+        var onDragStateChange: ((Bool) -> Void)?
+        init(cropRect: Binding<CGRect>, onDragStateChange: ((Bool) -> Void)?) {
+            self.cropRect = cropRect
+            self.onDragStateChange = onDragStateChange
+        }
     }
 }
