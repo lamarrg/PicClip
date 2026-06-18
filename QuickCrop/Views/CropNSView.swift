@@ -37,16 +37,24 @@ final class CropNSView: NSView {
 
     private func handleRect(for handle: Handle, sel: CGRect) -> CGRect {
         let s = handleSize, h = s / 2
+        // Position each handle fully INSIDE the selection — flush to its edge/corner, not
+        // straddling the border. A straddling handle's outer half falls outside the clickable
+        // view when the selection is at the image edge (e.g. a full-frame crop), so only its
+        // inner half was grabbable. Insetting keeps the whole handle grabbable everywhere.
+        // (Edge handles stay centered along their parallel axis; corner handles tuck into the
+        // corner.) Used for both drawing and hit-testing, so the two always agree.
+        let leftX = sel.minX, midX = sel.midX - h, rightX  = sel.maxX - s
+        let topY  = sel.minY, midY = sel.midY - h, bottomY = sel.maxY - s
         let origin: CGPoint
         switch handle {
-        case .topLeft:     origin = CGPoint(x: sel.minX - h, y: sel.minY - h)
-        case .top:         origin = CGPoint(x: sel.midX - h, y: sel.minY - h)
-        case .topRight:    origin = CGPoint(x: sel.maxX - h, y: sel.minY - h)
-        case .left:        origin = CGPoint(x: sel.minX - h, y: sel.midY - h)
-        case .right:       origin = CGPoint(x: sel.maxX - h, y: sel.midY - h)
-        case .bottomLeft:  origin = CGPoint(x: sel.minX - h, y: sel.maxY - h)
-        case .bottom:      origin = CGPoint(x: sel.midX - h, y: sel.maxY - h)
-        case .bottomRight: origin = CGPoint(x: sel.maxX - h, y: sel.maxY - h)
+        case .topLeft:     origin = CGPoint(x: leftX,  y: topY)
+        case .top:         origin = CGPoint(x: midX,   y: topY)
+        case .topRight:    origin = CGPoint(x: rightX, y: topY)
+        case .left:        origin = CGPoint(x: leftX,  y: midY)
+        case .right:       origin = CGPoint(x: rightX, y: midY)
+        case .bottomLeft:  origin = CGPoint(x: leftX,  y: bottomY)
+        case .bottom:      origin = CGPoint(x: midX,   y: bottomY)
+        case .bottomRight: origin = CGPoint(x: rightX, y: bottomY)
         }
         return CGRect(origin: origin, size: CGSize(width: s, height: s))
     }
