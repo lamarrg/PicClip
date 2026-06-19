@@ -63,11 +63,16 @@ struct ExportPanel: View {
             }
 
             Button(action: doExport) {
-                if isExporting {
-                    ProgressView().scaleEffect(0.6)
-                } else {
-                    Label("Save…", systemImage: "arrow.down.doc")
-                }
+                // Keep the label always laid out so the button's size is constant; overlay the
+                // spinner during export (label hidden via opacity) so pressing Save doesn't
+                // resize the button and reflow the row.
+                Label("Save…", systemImage: "arrow.down.doc")
+                    .opacity(isExporting ? 0 : 1)
+                    .overlay {
+                        if isExporting {
+                            ProgressView().scaleEffect(0.6)
+                        }
+                    }
             }
             .disabled(model.sourceImage == nil || isExporting)
             .keyboardShortcut("s", modifiers: .command)
