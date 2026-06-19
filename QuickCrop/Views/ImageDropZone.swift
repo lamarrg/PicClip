@@ -35,6 +35,9 @@ struct ImageDropZone: View {
             Text("Drop an image here")
                 .font(.title2)
                 .foregroundStyle(.secondary)
+            Text("or paste from the clipboard (⌘V)")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
             Button("Open Image…") { ImageDropZone.openPanel(into: model) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,5 +90,45 @@ struct ImageDropZone: View {
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
         let meta = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]) ?? [:]
         model.loadImage(cgImage, metadata: meta)
+    }
+
+    /// Load an image from the general pasteboard (⌘V). Tries, in order: a copied image file
+    /// (Finder), raw image data (screenshot / copied from a browser), then NSImage's own
+    /// pasteboard reading. The file and data paths go through CGImageSource so EXIF/orientation
+    /// is honored exactly like an opened file. Returns false if the clipboard holds no image.
+    @MainActor
+    @discardableResult
+    static func paste(into model: AppModel) -> Bool {
+        let pb = NSPasteboard.general
+
+        // 1) A copied image file (e.g. from Finder) — use the file loader for full EXIF/orientation.
+        if let urls = pb.readObjects(
+                forClasses: [NSURL.self],
+                options: [.urlReadingContentsConformToTypes: [UTType.image.identifier]]
+            ) as? [URL], let url = urls.first {
+            loadImage(from: url, into: model)
+            return true
+        }
+
+        // 2) Raw image data (screenshot, copied from a browser). Decode via CGImageSource so any
+        //    embedded metadata/orientation is read, matching the file path.
+        for utType in [UTType.png, UTType.tiff, UTType.jpeg] {
+            if let data = pb.data(forType: NSPasteboard.PasteboardType(utType.identifier)),
+               let src  = CGImageSourceCreateWithData(data as CFData, nil),
+               let cg   = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                let meta = (CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any]) ?? [:]
+                model.loadImage(cg, metadata: meta)
+                return true
+            }
+        }
+
+        // 3) Fall back to NSImage's pasteboard reading (handles representations the above miss).
+        if let images = pb.readObjects(forClasses: [NSImage.self]) as? [NSImage],
+           let cg = images.first?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            model.loadImage(cg)
+            return true
+        }
+
+        return false
     }
 }

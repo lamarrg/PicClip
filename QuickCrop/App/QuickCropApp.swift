@@ -24,6 +24,13 @@ struct QuickCropApp: App {
                 Button("Open Image…") { ImageDropZone.openPanel(into: model) }
                     .keyboardShortcut("o", modifiers: .command)
             }
+            // Edit ▸ Paste Image (⌘V). Sits after the standard pasteboard items; a focused text
+            // field's field editor handles ⌘V first (via the window's performKeyEquivalent), so
+            // this only fires when no text field is focused — i.e. paste an image onto the canvas.
+            CommandGroup(after: .pasteboard) {
+                Button("Paste Image") { ImageDropZone.paste(into: model) }
+                    .keyboardShortcut("v", modifiers: .command)
+            }
         }
     }
 }
