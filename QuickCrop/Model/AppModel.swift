@@ -33,6 +33,10 @@ final class AppModel: ObservableObject {
     @Published var exportFormat: ExportFormat = .jpeg
     @Published var jpegQuality: Double = 0.85
     @Published var targetFileSizeKB: String = ""   // empty = no limit
+    // When on, carry the source's EXIF/TIFF/GPS/IPTC into the export; when off, strip it (drops
+    // location and camera info). No effect on WebP, which never carries metadata. Default on to
+    // preserve the prior behavior; it's an export preference, so not reset on image load.
+    @Published var includeMetadata: Bool = true
 
     // UI state — when true the canvas shows the clean cropped result (crop overlay hidden)
     @Published var cleanPreview: Bool = false

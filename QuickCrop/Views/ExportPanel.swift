@@ -47,6 +47,13 @@ struct ExportPanel: View {
                     .textFieldStyle(.roundedBorder)
             }
 
+            // WebP never carries metadata (libwebp simple encoder), so the toggle is moot there.
+            if model.exportFormat != .webp {
+                Divider().frame(height: 20)
+                Toggle("Metadata", isOn: $model.includeMetadata)
+                    .help("Include EXIF/GPS metadata in the saved file. Turn off to strip location and camera info.")
+            }
+
             Spacer()
 
             if let err = exportError {
@@ -105,18 +112,19 @@ struct ExportPanel: View {
                     img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
                 }
 
+                let meta = model.includeMetadata ? model.sourceMetadata : [:]
                 let data: Data
                 if model.exportFormat == .jpeg,
                    let kb = Int(model.targetFileSizeKB), kb > 0 {
                     data = try ImageExporter.encodeJPEGToTargetSize(
-                        img, targetBytes: kb * 1024, metadata: model.sourceMetadata
+                        img, targetBytes: kb * 1024, metadata: meta
                     )
                 } else {
                     data = try ImageExporter.encode(
                         img,
                         format: model.exportFormat,
                         quality: model.jpegQuality,
-                        metadata: model.sourceMetadata
+                        metadata: meta
                     )
                 }
                 SavePanelHandler.save(data: data, format: model.exportFormat)
@@ -188,9 +196,10 @@ struct DragToExportButton: NSViewRepresentable {
         if model.sepiaAmount > 0 {
             img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
         }
+        let meta = model.includeMetadata ? model.sourceMetadata : [:]
         let data = try? ImageExporter.encode(img, format: model.exportFormat,
                                              quality: model.jpegQuality,
-                                             metadata: model.sourceMetadata)
+                                             metadata: meta)
         return data.map { ($0, model.exportFormat) }
     }
 }
