@@ -2,35 +2,26 @@ import CoreGraphics
 import ImageIO
 import Foundation
 
-// Helpers for reading and forwarding EXIF/TIFF/GPS metadata. No UI imports.
+// Helpers for forwarding EXIF/TIFF/GPS metadata into exports. No UI imports.
 enum MetadataCarrier {
 
-    static func readMetadata(from url: URL) -> [String: Any] {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let props  = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
-        else { return [:] }
-        return props
-    }
-
-    /// Build a destination properties dict that carries source metadata.
-    static func destinationProperties(
-        from sourceMetadata: [String: Any],
-        format: ExportFormat,
-        quality: Double = 0.85
-    ) -> [CFString: Any] {
-        var props: [CFString: Any] = [:]
-        let keys: [CFString] = [
-            kCGImagePropertyExifDictionary,
-            kCGImagePropertyTIFFDictionary,
-            kCGImagePropertyGPSDictionary,
-            kCGImagePropertyIPTCDictionary,
-        ]
-        for key in keys {
-            if let val = sourceMetadata[key as String] { props[key] = val }
+    /// Removes the metadata that no longer describes the edited pixels: the EXIF orientation
+    /// (baked into the pixels on load — see `ImageProcessor.applyOrientation`) and the stored
+    /// pixel dimensions (wrong after any crop/resize). Without stripping the orientation an
+    /// EXIF-aware viewer would re-apply the source rotation to the already-upright export,
+    /// rotating it incorrectly. The remaining EXIF/TIFF/GPS/IPTC fields are carried as-is.
+    static func sanitizedForExport(_ metadata: [String: Any]) -> [String: Any] {
+        var meta = metadata
+        meta[kCGImagePropertyOrientation as String] = nil
+        if var tiff = meta[kCGImagePropertyTIFFDictionary as String] as? [String: Any] {
+            tiff[kCGImagePropertyTIFFOrientation as String] = nil
+            meta[kCGImagePropertyTIFFDictionary as String] = tiff
         }
-        if format == .jpeg {
-            props[kCGImageDestinationLossyCompressionQuality] = quality
+        if var exif = meta[kCGImagePropertyExifDictionary as String] as? [String: Any] {
+            exif[kCGImagePropertyExifPixelXDimension as String] = nil
+            exif[kCGImagePropertyExifPixelYDimension as String] = nil
+            meta[kCGImagePropertyExifDictionary as String] = exif
         }
-        return props
+        return meta
     }
 }

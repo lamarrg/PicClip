@@ -9,6 +9,20 @@ enum ExportError: Error {
     case finalizationFailed
     case pixelBufferCreationFailed
     case webpEncodingFailed
+    case targetSizeUnreachable
+}
+
+extension ExportError: LocalizedError {
+    var errorDescription: String? {
+        switch self {
+        case .destinationCreationFailed: return "Couldn't create the image destination."
+        case .finalizationFailed:        return "Couldn't finalize the encoded image."
+        case .pixelBufferCreationFailed: return "Couldn't create the pixel buffer for encoding."
+        case .webpEncodingFailed:        return "WebP encoding failed."
+        case .targetSizeUnreachable:
+            return "Can't reach that file size even at minimum quality — try a larger size or smaller dimensions."
+        }
+    }
 }
 
 enum ImageExporter {
@@ -26,7 +40,7 @@ enum ImageExporter {
         let mutableData = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(
             mutableData as CFMutableData,
-            utTypeIdentifier(for: format) as CFString,
+            format.utType.identifier as CFString,
             1, nil
         ) else { throw ExportError.destinationCreationFailed }
 
@@ -72,7 +86,12 @@ enum ImageExporter {
         }
 
         if let result = best { return result }
-        return try encode(image, format: .jpeg, quality: 0.01, metadata: metadata)
+        // Even the search's lowest quality overshot the target. Try the absolute minimum, and
+        // only return it if it actually fits — otherwise the request is impossible at these
+        // dimensions, so report it rather than silently saving an over-target file.
+        let minimum = try encode(image, format: .jpeg, quality: 0.0, metadata: metadata)
+        guard minimum.count <= targetBytes else { throw ExportError.targetSizeUnreachable }
+        return minimum
     }
 
     /// Encode a CGImage to lossy WebP via libwebp. macOS's ImageIO can read WebP but has
@@ -123,15 +142,5 @@ enum ImageExporter {
         }
         defer { WebPFree(out) }
         return Data(bytes: out, count: encodedSize)
-    }
-
-    private static func utTypeIdentifier(for format: ExportFormat) -> String {
-        switch format {
-        case .jpeg: return UTType.jpeg.identifier
-        case .png:  return UTType.png.identifier
-        case .tiff: return UTType.tiff.identifier
-        case .gif:  return UTType.gif.identifier
-        case .webp: return UTType.webP.identifier
-        }
     }
 }

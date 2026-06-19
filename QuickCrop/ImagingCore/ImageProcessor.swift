@@ -55,6 +55,20 @@ enum ImageProcessor {
         return ciContext.createCGImage(norm, from: norm.extent)
     }
 
+    // MARK: - Orientation
+
+    /// Bake an EXIF orientation (1...8) into the pixels so the result is upright (orientation 1).
+    /// `CGImageSourceCreateImageAtIndex` returns the stored pixels *without* applying the
+    /// orientation tag, so a photo shot in portrait would otherwise display and export sideways.
+    /// Call this on load; the orientation tag is then dropped from the metadata we carry into
+    /// exports (see `MetadataCarrier.sanitizedForExport`) so a viewer doesn't re-rotate the file.
+    /// Returns the input unchanged for orientation 1 (or any out-of-range value).
+    static func applyOrientation(_ image: CGImage, exifOrientation: Int) -> CGImage? {
+        guard exifOrientation > 1, exifOrientation <= 8 else { return image }
+        let oriented = CIImage(cgImage: image).oriented(forExifOrientation: Int32(exifOrientation))
+        return ciContext.createCGImage(oriented, from: oriented.extent)
+    }
+
     // MARK: - Scale
 
     /// Scale image by factor using Lanczos resampling. Factor 1.0 = original size.

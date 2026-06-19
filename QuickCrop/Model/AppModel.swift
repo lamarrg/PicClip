@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppModel: ObservableObject {
@@ -56,8 +58,13 @@ final class AppModel: ObservableObject {
     }
 
     func loadImage(_ cgImage: CGImage, metadata: [String: Any] = [:]) {
-        sourceImage = cgImage
-        sourceMetadata = metadata
+        // Bake the EXIF orientation into the pixels so the image is upright on screen, then drop
+        // the orientation/pixel-dimension tags from the metadata we carry into exports — otherwise
+        // an EXIF-aware viewer would re-rotate the already-upright file. See applyOrientation /
+        // MetadataCarrier.sanitizedForExport.
+        let orientation = (metadata[kCGImagePropertyOrientation as String] as? Int) ?? 1
+        sourceImage = ImageProcessor.applyOrientation(cgImage, exifOrientation: orientation) ?? cgImage
+        sourceMetadata = MetadataCarrier.sanitizedForExport(metadata)
         rotationAngle = 0
         flipHorizontal = false
         flipVertical = false
@@ -250,6 +257,18 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .tiff: return "tiff"
         case .gif:  return "gif"
         case .webp: return "webp"
+        }
+    }
+
+    /// The uniform type for this format — the single source for the save panel's allowed type,
+    /// the CGImageDestination type identifier, and the drag-out file-promise type.
+    var utType: UTType {
+        switch self {
+        case .jpeg: return .jpeg
+        case .png:  return .png
+        case .tiff: return .tiff
+        case .gif:  return .gif
+        case .webp: return .webP
         }
     }
 }

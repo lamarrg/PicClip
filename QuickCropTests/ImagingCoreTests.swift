@@ -1,4 +1,5 @@
 import XCTest
+import ImageIO
 @testable import QuickCrop
 
 final class ImagingCoreTests: XCTestCase {
@@ -202,6 +203,23 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(rotated?.height, 60)
     }
 
+    // MARK: - ImageProcessor.applyOrientation (EXIF orientation baked into pixels on load)
+
+    func testApplyOrientation_default_returnsSameInstance() {
+        let source = Self.makeTestImage(width: 80, height: 60)
+        // Orientation 1 is already upright — no render, same pixels returned.
+        XCTAssertTrue(ImageProcessor.applyOrientation(source, exifOrientation: 1) === source)
+    }
+
+    func testApplyOrientation_rotated90_swapsDimensions() {
+        // Orientations 5–8 imply a 90° turn, so an 80×60 image becomes 60×80 once baked in.
+        let source = Self.makeTestImage(width: 80, height: 60)
+        let result = ImageProcessor.applyOrientation(source, exifOrientation: 6)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(result?.width,  60)
+        XCTAssertEqual(result?.height, 80)
+    }
+
     // MARK: - ImageProcessor.flipImage (added M5)
 
     func testFlipImage_horizontal_sameSize() {
@@ -356,6 +374,17 @@ final class ImagingCoreTests: XCTestCase {
             "Result \(data.count) bytes exceeds 5000 byte target")
     }
 
+    func testTargetSizeJPEG_impossibleTarget_throws() {
+        // A 10-byte target is below even an empty JPEG's headers, so the request is impossible —
+        // it must throw rather than silently return an over-target file.
+        let img = Self.makeTestImage(width: 600, height: 600)
+        XCTAssertThrowsError(try ImageExporter.encodeJPEGToTargetSize(img, targetBytes: 10)) { error in
+            guard case ExportError.targetSizeUnreachable = error else {
+                return XCTFail("expected .targetSizeUnreachable, got \(error)")
+            }
+        }
+    }
+
     // MARK: - AppModel processed-display cache
     //
     // The canvas render is memoized so a crop drag (dozens of updates/sec) reuses the last
@@ -391,6 +420,29 @@ final class ImagingCoreTests: XCTestCase {
         let afterEffect = model.processedDisplayImage()
         XCTAssertFalse(first === afterEffect,
             "An effect change should recompute the display render")
+    }
+
+    @MainActor
+    func testLoadImage_bakesOrientationAndStripsTag() {
+        // Regression for the EXIF-orientation bug: a photo with an orientation flag must be baked
+        // upright on load AND have its orientation tag dropped, so it neither displays sideways
+        // nor gets re-rotated by an EXIF-aware viewer on export.
+        let model  = AppModel()
+        let source = Self.makeTestImage(width: 80, height: 60)
+        let meta: [String: Any] = [
+            kCGImagePropertyOrientation as String: 6,
+            kCGImagePropertyTIFFDictionary as String: [
+                kCGImagePropertyTIFFOrientation as String: 6
+            ]
+        ]
+        model.loadImage(source, metadata: meta)
+        // Pixels baked upright — the 90° orientation swaps the stored dimensions.
+        XCTAssertEqual(model.sourceImage?.width,  60)
+        XCTAssertEqual(model.sourceImage?.height, 80)
+        // Orientation tag dropped at both the top level and inside the TIFF dict.
+        XCTAssertNil(model.sourceMetadata[kCGImagePropertyOrientation as String])
+        let tiff = model.sourceMetadata[kCGImagePropertyTIFFDictionary as String] as? [String: Any]
+        XCTAssertNil(tiff?[kCGImagePropertyTIFFOrientation as String])
     }
 
     @MainActor

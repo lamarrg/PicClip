@@ -215,14 +215,7 @@ final class DragHandleView: NSView, NSDraggingSource {
     override func mouseDragged(with event: NSEvent) {
         guard let de = downEvent,
               let (data, format) = dragDataProvider?() else { return }
-        let utType: UTType
-        switch format {
-        case .jpeg: utType = .jpeg
-        case .png:  utType = .png
-        case .tiff: utType = .tiff
-        case .gif:  utType = UTType(filenameExtension: "gif") ?? .image
-        case .webp: utType = .webP
-        }
+        let utType = format.utType
         let delegate = DragOutProvider(data: data, format: format)
         activeDragDelegate = delegate
         let provider  = NSFilePromiseProvider(fileType: utType.identifier, delegate: delegate)
