@@ -12,6 +12,10 @@ struct CropOverlayView: NSViewRepresentable {
     // Called true while the user actively drags the selection, false when the drag ends, so the
     // live size readout can use a cheap `Text` during the drag instead of editable TextFields.
     var onDragStateChange: ((Bool) -> Void)? = nil
+    // Zoom/pan input from the canvas: scroll/pinch reports (zoom factor, cursor anchor); ⌥-drag
+    // reports an incremental pan delta. ContentView owns the zoom/pan state and applies these.
+    var onZoom: ((CGFloat, CGPoint) -> Void)? = nil
+    var onPan: ((CGSize) -> Void)? = nil
 
     func makeNSView(context: Context) -> CropNSView {
         let view = CropNSView()
@@ -21,6 +25,8 @@ struct CropOverlayView: NSViewRepresentable {
         view.rotationActive = rotationActive
         view.onCropChange = { context.coordinator.cropRect.wrappedValue = $0 }
         view.onDragStateChange = { context.coordinator.onDragStateChange?($0) }
+        view.onZoom = onZoom
+        view.onPan  = onPan
         view.enforceAspect()
         return view
     }
@@ -31,6 +37,8 @@ struct CropOverlayView: NSViewRepresentable {
         nsView.cropRect  = cropRect
         nsView.lockedAspect = lockedAspect
         nsView.rotationActive = rotationActive
+        nsView.onZoom = onZoom
+        nsView.onPan  = onPan
         nsView.enforceAspect()
     }
 

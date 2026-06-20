@@ -58,6 +58,48 @@ enum ViewGeometry {
         )
     }
 
+    // MARK: - Zoom & pan
+
+    /// The on-screen rect for a zoomed/panned image. `fit` is the base `.fit` rect (from
+    /// `imageRect`); the result scales it about the canvas center by `zoom` and applies `pan`
+    /// (canvas points), with pan clamped so the image never reveals empty space beyond its size
+    /// — locked to centered on any axis where the scaled image is no larger than the canvas.
+    /// At `zoom == 1`, `pan == .zero` this returns `fit` unchanged.
+    static func zoomedImageRect(fit: CGRect, canvasSize: CGSize, zoom: CGFloat, pan: CGSize) -> CGRect {
+        let w = fit.width  * zoom
+        let h = fit.height * zoom
+        let p = clampPan(pan, fit: fit, canvasSize: canvasSize, zoom: zoom)
+        let x = (canvasSize.width  - w) / 2 + p.width
+        let y = (canvasSize.height - h) / 2 + p.height
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    /// Clamp a pan offset to the limits implied by a zoomed image in a canvas: you can pan until
+    /// an image edge meets the canvas edge, and no further (and not at all on an axis where the
+    /// scaled image fits within the canvas).
+    static func clampPan(_ pan: CGSize, fit: CGRect, canvasSize: CGSize, zoom: CGFloat) -> CGSize {
+        let limitX = max(0, (fit.width  * zoom - canvasSize.width)  / 2)
+        let limitY = max(0, (fit.height * zoom - canvasSize.height) / 2)
+        return CGSize(width:  min(max(pan.width,  -limitX), limitX),
+                      height: min(max(pan.height, -limitY), limitY))
+    }
+
+    /// The pan that keeps the canvas point `anchor` over the same image location when zoom changes
+    /// from `oldZoom` to `newZoom` (cursor-anchored zoom). Result is clamped via `clampPan`.
+    static func panForAnchoredZoom(anchor: CGPoint, canvasSize: CGSize, fit: CGRect,
+                                   oldZoom: CGFloat, newZoom: CGFloat, oldPan: CGSize) -> CGSize {
+        let old = zoomedImageRect(fit: fit, canvasSize: canvasSize, zoom: oldZoom, pan: oldPan)
+        guard old.width > 0, old.height > 0 else { return oldPan }
+        let u = (anchor.x - old.minX) / old.width   // anchor as a fraction of the image
+        let v = (anchor.y - old.minY) / old.height
+        let newW = fit.width  * newZoom
+        let newH = fit.height * newZoom
+        // Want: newOrigin + (u,v)·newSize == anchor; and origin = (canvas - size)/2 + pan.
+        let panX = (anchor.x - u * newW) - (canvasSize.width  - newW) / 2
+        let panY = (anchor.y - v * newH) - (canvasSize.height - newH) / 2
+        return clampPan(CGSize(width: panX, height: panY), fit: fit, canvasSize: canvasSize, zoom: newZoom)
+    }
+
     // MARK: - Output size
 
     /// The exact integer output pixel size for a normalized crop of a source image at a uniform

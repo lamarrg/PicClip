@@ -11,6 +11,16 @@ struct ContentView: View {
     let cropState: CropState
     @State private var isDropTargeted = false
 
+    // View-only zoom of the working canvas (separate from the output Scale). 1.0 = fit-to-canvas.
+    // `pan` is the canvas-point offset of the zoomed image, clamped so it can't reveal empty
+    // space. Both are plain @State here: they change on deliberate zoom/pan input (not per crop
+    // tick), so re-rendering ContentView for them is fine; a crop drag still doesn't touch them.
+    @State private var zoom: CGFloat = 1.0
+    @State private var pan: CGSize = .zero
+    private static let minZoom: CGFloat = 1.0
+    private static let maxZoom: CGFloat = 8.0
+    private static let zoomStep: CGFloat = 1.4   // ± button multiplier
+
     /// A binding to the crop rect built by hand (cropState isn't observed here, so `$cropState`
     /// isn't available). Reads/writes pass straight through to the shared object.
     private var cropBinding: Binding<CGRect> {
@@ -36,6 +46,7 @@ struct ContentView: View {
         .frame(minWidth: 900, minHeight: 650)
         .onChange(of: model.imageGeneration) { _ in
             cropState.rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            zoom = 1; pan = .zero
         }
     }
 
@@ -68,23 +79,42 @@ struct ContentView: View {
 
     private var imageArea: some View {
         GeometryReader { geo in
+            // The processed image's fit rect, then the zoomed/panned rect both the image and the
+            // crop overlay are placed at. Feeding the overlay the same (zoomed) imageRect keeps
+            // CropNSView's normalized-crop math exact — zoom is just a larger imageRect.
+            let imgSize = model.processedDisplayImage()
+                .map { CGSize(width: $0.width, height: $0.height) }
+            let fit = imgSize.map { ViewGeometry.imageRect(forImageSize: $0, in: geo.size) } ?? .zero
+            let displayed = ViewGeometry.zoomedImageRect(fit: fit, canvasSize: geo.size,
+                                                         zoom: zoom, pan: pan)
             ZStack {
                 if model.sourceImage != nil {
                     if model.cleanPreview {
-                        // Clean preview: the cropped result, fit to the canvas, no overlay.
+                        // Clean preview: the cropped result, fit to the canvas, no overlay/zoom.
                         CleanPreviewImage()
                     } else {
                         // The base image observes only `model`, so dragging the crop selection
                         // (which republishes `cropState`, not `model`) no longer re-hands the
                         // full-resolution bitmap to SwiftUI's renderer every move — the selection
-                        // is drawn natively by CropNSView. It re-renders only on a model change
-                        // (rotate/flip/effects/new image).
+                        // is drawn natively by CropNSView. Placed at the zoomed rect.
                         CanvasImage()
-                        if let imgRect = processedImageRect(in: geo.size) {
-                            CropOverlayView(cropRect: cropBinding, imageRect: imgRect,
+                            .frame(width: displayed.width, height: displayed.height)
+                            .position(x: displayed.midX, y: displayed.midY)
+                        if imgSize != nil {
+                            CropOverlayView(cropRect: cropBinding, imageRect: displayed,
                                             lockedAspect: model.aspectRatioValue.map { CGFloat($0) },
                                             rotationActive: model.rotationAngle != 0,
-                                            onDragStateChange: { cropState.isDragging = $0 })
+                                            onDragStateChange: { cropState.isDragging = $0 },
+                                            onZoom: { factor, anchor in
+                                                setZoom(zoom * factor, anchor: anchor,
+                                                        canvas: geo.size, fit: fit)
+                                            },
+                                            onPan: { delta in
+                                                pan = ViewGeometry.clampPan(
+                                                    CGSize(width: pan.width + delta.width,
+                                                           height: pan.height + delta.height),
+                                                    fit: fit, canvasSize: geo.size, zoom: zoom)
+                                            })
                         }
                     }
                 } else {
@@ -92,6 +122,9 @@ struct ContentView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            // Clip so a zoomed-in image doesn't spill past the canvas into the dividers. Applied
+            // before the control overlays below so they stay visible/unclipped.
+            .clipped()
             // Drag a new image onto the canvas to replace the current one (the in-canvas drop
             // zone only shows before the first image is loaded). Also available via File ▸ Open.
             .onDrop(of: [.fileURL, .image], isTargeted: $isDropTargeted) {
@@ -108,6 +141,11 @@ struct ContentView: View {
                     previewToggle
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if model.sourceImage != nil && !model.cleanPreview {
+                    zoomControls(canvas: geo.size, fit: fit)
+                }
+            }
         }
         // A small inset so the canvas (and the crop overlay, which is positioned from the
         // GeometryReader's size) doesn't butt right up against the toolbar/scale-bar dividers.
@@ -116,12 +154,43 @@ struct ContentView: View {
         .padding(8)
     }
 
-    /// The display rect of the processed (rotated/flipped) image inside `size`, for placing the
-    /// crop overlay. Uses the memoized render, so it's cheap to call on every crop tick.
-    private func processedImageRect(in size: CGSize) -> CGRect? {
-        guard let img = model.processedDisplayImage() else { return nil }
-        return ViewGeometry.imageRect(forImageSize: CGSize(width: img.width, height: img.height),
-                                      in: size)
+    /// Apply a new zoom, clamped to [minZoom, maxZoom]. With an `anchor` (cursor point) the pan is
+    /// adjusted so that point stays put (cursor-anchored zoom); without one, the existing pan is
+    /// just re-clamped to the new zoom (button zoom, about center).
+    private func setZoom(_ newValue: CGFloat, anchor: CGPoint?, canvas: CGSize, fit: CGRect) {
+        let clamped = min(max(newValue, Self.minZoom), Self.maxZoom)
+        guard clamped != zoom else { return }
+        if let anchor {
+            pan = ViewGeometry.panForAnchoredZoom(anchor: anchor, canvasSize: canvas, fit: fit,
+                                                  oldZoom: zoom, newZoom: clamped, oldPan: pan)
+        } else {
+            pan = ViewGeometry.clampPan(pan, fit: fit, canvasSize: canvas, zoom: clamped)
+        }
+        zoom = clamped
+    }
+
+    /// Canvas zoom controls (−, %, +, Fit). Bottom-trailing of the canvas; scroll/pinch and
+    /// ⌥-drag drive the same state directly from CropNSView.
+    private func zoomControls(canvas: CGSize, fit: CGRect) -> some View {
+        HStack(spacing: 8) {
+            Button { setZoom(zoom / Self.zoomStep, anchor: nil, canvas: canvas, fit: fit) } label: {
+                Image(systemName: "minus.magnifyingglass")
+            }
+            .disabled(zoom <= Self.minZoom + 0.001)
+            Text("\(Int((zoom * 100).rounded()))%")
+                .font(.caption).monospacedDigit().frame(width: 42)
+            Button { setZoom(zoom * Self.zoomStep, anchor: nil, canvas: canvas, fit: fit) } label: {
+                Image(systemName: "plus.magnifyingglass")
+            }
+            .disabled(zoom >= Self.maxZoom - 0.001)
+            Button("Fit") { zoom = 1; pan = .zero }
+                .disabled(zoom == 1 && pan == .zero)
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .padding(10)
+        .help("Zoom: pinch, ⌘+scroll, or ± / Fit. Pan: two-finger scroll (or ⌥-drag) when zoomed in.")
     }
 
     /// Toggles the canvas between editing (crop overlay visible) and a clean preview of

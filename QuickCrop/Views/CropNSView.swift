@@ -20,6 +20,10 @@ final class CropNSView: NSView {
     // Fired true on mouseDown / false on mouseUp so the live size readout can drop its
     // NSTextField-backed editable fields for a cheap `Text` during the drag.
     var onDragStateChange: ((Bool) -> Void)?
+    // Zoom: scroll/pinch reports a zoom factor + the cursor anchor (view coords). Pan: ⌥-drag
+    // reports an incremental delta (view points). ContentView applies both (clamped).
+    var onZoom: ((CGFloat, CGPoint) -> Void)?
+    var onPan: ((CGSize) -> Void)?
 
     private var enforcedAspect: CGFloat?
 
@@ -96,13 +100,21 @@ final class CropNSView: NSView {
     private var dragStart: NSPoint?
     private var dragStartCrop: CGRect?
     private var activeHandle: Handle?
+    private var panning = false
+    private var panLast: NSPoint?
     // Tracks whether onDragStateChange(true) has already fired for the current gesture, so the
     // readout swaps to a cheap `Text` exactly once per drag (on the first move that actually
     // changes the crop) rather than on every plain click.
     private var dragStateNotified = false
 
     override func mouseDown(with event: NSEvent) {
-        let pt  = convert(event.locationInWindow, from: nil)
+        let pt = convert(event.locationInWindow, from: nil)
+        // ⌥-drag pans the (zoomed) image instead of editing the crop selection.
+        if event.modifierFlags.contains(.option) {
+            panning = true
+            panLast = pt
+            return
+        }
         let sel = ViewGeometry.cropRectToView(cropRect, imageRect: imageRect)
         activeHandle = Handle.allCases.first { handleRect(for: $0, sel: sel).contains(pt) }
         dragStart     = pt
@@ -110,8 +122,15 @@ final class CropNSView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let start = dragStart, let startCrop = dragStartCrop else { return }
         let pt = convert(event.locationInWindow, from: nil)
+        if panning {
+            if let last = panLast {
+                onPan?(CGSize(width: pt.x - last.x, height: pt.y - last.y))
+            }
+            panLast = pt
+            return
+        }
+        guard let start = dragStart, let startCrop = dragStartCrop else { return }
         let dx = (pt.x - start.x) / imageRect.width
         let dy = (pt.y - start.y) / imageRect.height
 
@@ -135,11 +154,31 @@ final class CropNSView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        panning = false; panLast = nil
         dragStart = nil; dragStartCrop = nil; activeHandle = nil
         if dragStateNotified {
             dragStateNotified = false
             onDragStateChange?(false)   // drag ended: restore the editable size fields
         }
+    }
+
+    // Plain two-finger scroll PANS the (zoomed) image; ⌘+scroll zooms (cursor-anchored). Pinch
+    // also zooms. ContentView owns the zoom/pan state and clamps. See ViewGeometry helpers.
+    override func scrollWheel(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) {
+            guard event.scrollingDeltaY != 0 else { return }
+            let factor = exp(event.scrollingDeltaY * 0.01)   // ⌘+scroll up = zoom in (tunable)
+            onZoom?(factor, convert(event.locationInWindow, from: nil))
+        } else {
+            guard event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 else { return }
+            // Content follows the fingers, like a scroll view (sign tunable).
+            onPan?(CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY))
+        }
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard event.magnification != 0 else { return }
+        onZoom?(1 + event.magnification, convert(event.locationInWindow, from: nil))
     }
 
     private func applied(handle: Handle, dx: Double, dy: Double, to c: CGRect) -> CGRect {

@@ -160,6 +160,56 @@ final class ImagingCoreTests: XCTestCase {
         }
     }
 
+    // MARK: - ViewGeometry zoom & pan
+
+    func testZoomedImageRect_identityAtZoom1() {
+        // At zoom 1 with no pan, the displayed rect equals the fit rect (centered, unscaled).
+        let fit = CGRect(x: 10, y: 20, width: 80, height: 60)
+        let out = ViewGeometry.zoomedImageRect(fit: fit, canvasSize: CGSize(width: 100, height: 100),
+                                               zoom: 1, pan: .zero)
+        XCTAssertEqual(out.origin.x, fit.origin.x, accuracy: 0.001)
+        XCTAssertEqual(out.origin.y, fit.origin.y, accuracy: 0.001)
+        XCTAssertEqual(out.width,  fit.width,  accuracy: 0.001)
+        XCTAssertEqual(out.height, fit.height, accuracy: 0.001)
+    }
+
+    func testZoomedImageRect_scalesAndClampsPan() {
+        // 100×100 canvas, square fit filling it, zoom 2 → 200×200. Max pan on each axis is
+        // (200-100)/2 = 50, so an over-large pan clamps and the image edge meets the canvas edge.
+        let fit = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let canvas = CGSize(width: 100, height: 100)
+        let out = ViewGeometry.zoomedImageRect(fit: fit, canvasSize: canvas, zoom: 2,
+                                               pan: CGSize(width: 999, height: -999))
+        XCTAssertEqual(out.width,  200, accuracy: 0.001)
+        XCTAssertEqual(out.height, 200, accuracy: 0.001)
+        // origin = (100-200)/2 + clampedPan(±50) → x = -50 + 50 = 0; y = -50 - 50 = -100
+        XCTAssertEqual(out.minX,  0,    accuracy: 0.001)   // right-clamped: left edge at canvas left
+        XCTAssertEqual(out.minY, -100,  accuracy: 0.001)   // up-clamped: bottom edge at canvas bottom
+    }
+
+    func testClampPan_lockedToZeroWhenImageFitsCanvas() {
+        // Zoom 1: the scaled image isn't larger than the canvas, so pan is forced to centered (0).
+        let fit = CGRect(x: 0, y: 0, width: 80, height: 60)
+        let p = ViewGeometry.clampPan(CGSize(width: 30, height: 30),
+                                      fit: fit, canvasSize: CGSize(width: 100, height: 100), zoom: 1)
+        XCTAssertEqual(p.width,  0, accuracy: 0.001)
+        XCTAssertEqual(p.height, 0, accuracy: 0.001)
+    }
+
+    func testPanForAnchoredZoom_keepsCursorPointFixed() {
+        // Zooming 1→2 anchored at (75,75): that canvas point must still map to the same image
+        // location afterward (cursor-anchored zoom), i.e. land back at x=75 in the new rect.
+        let fit = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let canvas = CGSize(width: 100, height: 100)
+        let anchor = CGPoint(x: 75, y: 75)
+        let newPan = ViewGeometry.panForAnchoredZoom(anchor: anchor, canvasSize: canvas, fit: fit,
+                                                     oldZoom: 1, newZoom: 2, oldPan: .zero)
+        let after = ViewGeometry.zoomedImageRect(fit: fit, canvasSize: canvas, zoom: 2, pan: newPan)
+        // The fraction of the anchor within the old image (0.75) must sit under the anchor again.
+        XCTAssertEqual(after.minX + 0.75 * after.width,  75, accuracy: 0.001)
+        XCTAssertEqual(after.minY + 0.75 * after.height, 75, accuracy: 0.001)
+    }
+
     // MARK: - ImageProcessor.cropImage
 
     func testCropImage_centerQuarter() {
