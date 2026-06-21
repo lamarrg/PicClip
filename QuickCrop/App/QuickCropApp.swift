@@ -24,12 +24,12 @@ struct QuickCropApp: App {
                 Button("Open Image…") { ImageDropZone.openPanel(into: model) }
                     .keyboardShortcut("o", modifiers: .command)
             }
-            // Edit ▸ Paste Image (⌘V). Sits after the standard pasteboard items; a focused text
-            // field's field editor handles ⌘V first (via the window's performKeyEquivalent), so
-            // this only fires when no text field is focused — i.e. paste an image onto the canvas.
+            // Edit ▸ Paste Image — pastes an image from the clipboard. Deliberately has NO ⌘V
+            // shortcut: a second ⌘V item loses the key-equivalent race to the built-in Edit ▸ Paste,
+            // and routing ⌘V through that standard command (via .onPasteCommand) didn't fire
+            // reliably in this SwiftUI setup — so paste is menu-only. See known-issues.md.
             CommandGroup(after: .pasteboard) {
                 Button("Paste Image") { ImageDropZone.paste(into: model) }
-                    .keyboardShortcut("v", modifiers: .command)
             }
         }
     }

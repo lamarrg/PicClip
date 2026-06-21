@@ -35,7 +35,7 @@ struct ImageDropZone: View {
             Text("Drop an image here")
                 .font(.title2)
                 .foregroundStyle(.secondary)
-            Text("or paste from the clipboard (⌘V)")
+            Text("or paste an image via Edit ▸ Paste Image")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
             Button("Open Image…") { ImageDropZone.openPanel(into: model) }
