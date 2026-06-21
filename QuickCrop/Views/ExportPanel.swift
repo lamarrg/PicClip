@@ -87,51 +87,14 @@ struct ExportPanel: View {
     }
 
     private func doExport() {
-        guard let source = model.sourceImage else { return }
+        guard model.sourceImage != nil else { return }
         isExporting = true
         exportError = nil
 
         Task { @MainActor in
             defer { isExporting = false }
             do {
-                var img = source
-                img = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
-                if model.rotationAngle != 0 {
-                    img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
-                }
-                if model.flipHorizontal || model.flipVertical {
-                    img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
-                                                   vertical: model.flipVertical) ?? img
-                }
-                img = resizedToOutput(img, source: source, model: model, crop: cropState.rect)
-                if model.sharpenAmount > 0 {
-                    img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
-                }
-                img = ImageProcessor.applyRGB(img, red: model.redMultiplier,
-                                              green: model.greenMultiplier,
-                                              blue: model.blueMultiplier) ?? img
-                if model.grayscaleAmount > 0 {
-                    img = ImageProcessor.applyGrayscale(img, amount: model.grayscaleAmount) ?? img
-                }
-                if model.sepiaAmount > 0 {
-                    img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
-                }
-
-                let meta = model.includeMetadata ? model.sourceMetadata : [:]
-                let data: Data
-                if model.exportFormat == .jpeg,
-                   let kb = Int(model.targetFileSizeKB), kb > 0 {
-                    data = try ImageExporter.encodeJPEGToTargetSize(
-                        img, targetBytes: kb * 1024, metadata: meta
-                    )
-                } else {
-                    data = try ImageExporter.encode(
-                        img,
-                        format: model.exportFormat,
-                        quality: model.jpegQuality,
-                        metadata: meta
-                    )
-                }
+                guard let data = try model.encodedExportData(crop: cropState.rect) else { return }
                 SavePanelHandler.save(data: data, format: model.exportFormat)
             } catch {
                 exportError = error.localizedDescription
@@ -139,25 +102,6 @@ struct ExportPanel: View {
         }
     }
 
-}
-
-/// Size the cropped (and possibly rotated/flipped) image to the exact dimensions shown in the
-/// size readout. With no rotation the image is resized straight to `ViewGeometry.outputPixelSize`,
-/// which corrects the sub-pixel drift that integer cropping + a float scale factor would otherwise
-/// leave (so a locked 1000:300 lands on exactly 1000×300, matching the readout). Under an arbitrary
-/// rotation the image has already been rotated to a different bounding box and the readout is
-/// rotation-unaware (a documented quirk), so fall back to the uniform scale factor there.
-@MainActor
-private func resizedToOutput(_ img: CGImage, source: CGImage,
-                             model: AppModel, crop: CGRect) -> CGImage {
-    if model.rotationAngle != 0 {
-        guard model.scaleFactor != 1.0 else { return img }
-        return ImageProcessor.scaleImage(img, factor: model.scaleFactor) ?? img
-    }
-    let target = ViewGeometry.outputPixelSize(sourceWidth: source.width, sourceHeight: source.height,
-                                              crop: crop, scale: model.scaleFactor)
-    guard img.width != target.width || img.height != target.height else { return img }
-    return ImageProcessor.resize(img, toWidth: target.width, height: target.height) ?? img
 }
 
 // MARK: - Drag handle
@@ -178,34 +122,8 @@ struct DragToExportButton: NSViewRepresentable {
 
     @MainActor
     private func buildData(model: AppModel, cropState: CropState) -> (data: Data, format: ExportFormat)? {
-        guard let source = model.sourceImage else { return nil }
-        var img = source
-        img = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
-        if model.rotationAngle != 0 {
-            img = ImageProcessor.rotateImage(img, degrees: model.rotationAngle) ?? img
-        }
-        if model.flipHorizontal || model.flipVertical {
-            img = ImageProcessor.flipImage(img, horizontal: model.flipHorizontal,
-                                           vertical: model.flipVertical) ?? img
-        }
-        img = resizedToOutput(img, source: source, model: model, crop: cropState.rect)
-        if model.sharpenAmount > 0 {
-            img = ImageProcessor.sharpenImage(img, amount: model.sharpenAmount) ?? img
-        }
-        img = ImageProcessor.applyRGB(img, red: model.redMultiplier,
-                                      green: model.greenMultiplier,
-                                      blue: model.blueMultiplier) ?? img
-        if model.grayscaleAmount > 0 {
-            img = ImageProcessor.applyGrayscale(img, amount: model.grayscaleAmount) ?? img
-        }
-        if model.sepiaAmount > 0 {
-            img = ImageProcessor.applySepia(img, amount: model.sepiaAmount) ?? img
-        }
-        let meta = model.includeMetadata ? model.sourceMetadata : [:]
-        let data = try? ImageExporter.encode(img, format: model.exportFormat,
-                                             quality: model.jpegQuality,
-                                             metadata: meta)
-        return data.map { ($0, model.exportFormat) }
+        guard let data = try? model.encodedExportData(crop: cropState.rect) else { return nil }
+        return (data, model.exportFormat)
     }
 }
 

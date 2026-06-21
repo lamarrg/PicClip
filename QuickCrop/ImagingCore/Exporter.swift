@@ -94,6 +94,34 @@ enum ImageExporter {
         return minimum
     }
 
+    /// Encode then decode back — what the quality preview displays. The decoded image carries the
+    /// real compression artifacts of the chosen format/quality (or target size), and `byteCount`
+    /// is the encoded file size. Uses the same format/target paths as Save/Drag, so the preview
+    /// matches what gets written. Throws if encoding fails (incl. an unreachable target size).
+    static func encodeAndDecode(
+        _ image: CGImage,
+        format: ExportFormat,
+        quality: Double,
+        targetBytes: Int?,
+        metadata: [String: Any] = [:]
+    ) throws -> (image: CGImage?, byteCount: Int) {
+        let data: Data
+        if format == .jpeg, let targetBytes {
+            data = try encodeJPEGToTargetSize(image, targetBytes: targetBytes, metadata: metadata)
+        } else {
+            data = try encode(image, format: format, quality: quality, metadata: metadata)
+        }
+        return (decode(data), data.count)
+    }
+
+    /// Decode encoded image data back to a CGImage via ImageIO (handles JPEG/PNG/TIFF/GIF and,
+    /// since macOS can decode — though not encode — WebP, that too). nil if the data isn't a
+    /// decodable image.
+    static func decode(_ data: Data) -> CGImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(src, 0, nil)
+    }
+
     /// Encode a CGImage to lossy WebP via libwebp. macOS's ImageIO can read WebP but has
     /// no WebP encoder, so this is the one format that does not go through CGImageDestination.
     /// Note: source EXIF/metadata is NOT carried into WebP — libwebp's simple encoder writes

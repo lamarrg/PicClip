@@ -435,6 +435,46 @@ final class ImagingCoreTests: XCTestCase {
         }
     }
 
+    // MARK: - Exporter.encodeAndDecode (quality preview: encode then decode back)
+    //
+    // The quality preview encodes the edit to the chosen format/quality (or target size) and
+    // decodes it back, so the canvas shows the real compression result + its file size. These pin
+    // that round-trip: the decoded image has the input's dimensions and the byte count is real.
+
+    func testEncodeAndDecode_jpeg_roundTripsToInputDimensions() throws {
+        let img = Self.makeTestImage(width: 120, height: 90)
+        let result = try ImageExporter.encodeAndDecode(img, format: .jpeg, quality: 0.6, targetBytes: nil)
+        XCTAssertNotNil(result.image)
+        XCTAssertEqual(result.image?.width,  120)
+        XCTAssertEqual(result.image?.height, 90)
+        XCTAssertGreaterThan(result.byteCount, 100)
+    }
+
+    func testEncodeAndDecode_png_roundTrips() throws {
+        let img = Self.makeTestImage(width: 64, height: 48)
+        let result = try ImageExporter.encodeAndDecode(img, format: .png, quality: 1.0, targetBytes: nil)
+        XCTAssertNotNil(result.image)
+        XCTAssertEqual(result.image?.width,  64)
+        XCTAssertEqual(result.image?.height, 48)
+        XCTAssertGreaterThan(result.byteCount, 100)
+    }
+
+    func testEncodeAndDecode_webp_roundTrips() throws {
+        // libwebp encodes; ImageIO decodes (macOS can decode WebP though it can't encode it).
+        let img = Self.makeTestImage(width: 64, height: 64)
+        let result = try ImageExporter.encodeAndDecode(img, format: .webp, quality: 0.7, targetBytes: nil)
+        XCTAssertNotNil(result.image, "ImageIO should decode the WebP libwebp produced")
+        XCTAssertGreaterThan(result.byteCount, 20)
+    }
+
+    func testEncodeAndDecode_jpegTargetSize_honorsBudgetAndDecodes() throws {
+        let img = Self.makeTestImage(width: 300, height: 300)
+        let result = try ImageExporter.encodeAndDecode(img, format: .jpeg, quality: 1.0, targetBytes: 5_000)
+        XCTAssertLessThanOrEqual(result.byteCount, 5_000,
+            "Preview byte count \(result.byteCount) exceeds the 5000-byte target")
+        XCTAssertNotNil(result.image)
+    }
+
     // MARK: - AppModel processed-display cache
     //
     // The canvas render is memoized so a crop drag (dozens of updates/sec) reuses the last

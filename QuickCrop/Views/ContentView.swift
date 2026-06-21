@@ -90,8 +90,9 @@ struct ContentView: View {
             ZStack {
                 if model.sourceImage != nil {
                     if model.cleanPreview {
-                        // Clean preview: the cropped result, fit to the canvas, no overlay/zoom.
-                        CleanPreviewImage()
+                        // Clean preview: the actual encoded result (format/quality/target-size),
+                        // decoded back and fit to the canvas with a file-size badge. No overlay/zoom.
+                        QualityPreviewImage()
                     } else {
                         // The base image observes only `model`, so dragging the crop selection
                         // (which republishes `cropState`, not `model`) no longer re-hands the
@@ -193,16 +194,16 @@ struct ContentView: View {
         .help("Zoom: pinch, ⌘+scroll, or ± / Fit. Pan: two-finger scroll (or ⌥-drag) when zoomed in.")
     }
 
-    /// Toggles the canvas between editing (crop overlay visible) and a clean preview of
-    /// the cropped result. Styled like the Flip toggles, so its highlighted state signals
-    /// that preview mode is active.
+    /// Toggles the canvas between editing (crop overlay visible) and a clean preview of the
+    /// actual encoded result (with its file size). Styled like the Flip toggles, so its
+    /// highlighted state signals that preview mode is active.
     private var previewToggle: some View {
         Toggle(isOn: $model.cleanPreview) {
             Label("Preview", systemImage: "eye")
         }
         .toggleStyle(.button)
         .padding(10)
-        .help("Preview the cropped result (hides the crop overlay)")
+        .help("Preview the encoded result and its file size (hides the crop overlay)")
     }
 }
 
@@ -215,22 +216,6 @@ private struct CanvasImage: View {
     var body: some View {
         if let img = model.processedDisplayImage() {
             Image(img, scale: 1.0, label: Text(""))
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-        }
-    }
-}
-
-/// The clean-preview image: the processed image cropped to the current selection, fit to the
-/// canvas with no overlay. This one does depend on the crop, but preview is a static view mode
-/// (the selection isn't being dragged), so re-rendering on crop change is fine.
-private struct CleanPreviewImage: View {
-    @EnvironmentObject var model: AppModel
-    @EnvironmentObject var cropState: CropState
-    var body: some View {
-        if let img = model.processedDisplayImage() {
-            let result = ImageProcessor.cropImage(img, to: cropState.rect) ?? img
-            Image(result, scale: 1.0, label: Text(""))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         }

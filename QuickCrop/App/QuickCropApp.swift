@@ -9,7 +9,7 @@ struct QuickCropApp: App {
         WindowGroup {
             // cropState is passed to ContentView as a plain value (so ContentView doesn't
             // re-render on every crop-drag tick) AND injected into the environment for the small
-            // subviews that DO need to observe it live (OutputSizeFields, CleanPreviewImage).
+            // subviews that DO need to observe it live (OutputSizeFields, QualityPreviewImage).
             ContentView(cropState: cropState)
                 .environmentObject(model)
                 .environmentObject(cropState)

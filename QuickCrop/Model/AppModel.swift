@@ -170,6 +170,75 @@ final class AppModel: ObservableObject {
         return img
     }
 
+    // MARK: - Export pipeline (shared by Save, drag-out, and the quality preview)
+
+    /// The full-resolution, export-ready image for a crop: crop → rotate → flip → resize-to-output
+    /// → sharpen → RGB → grayscale → sepia. These are the exact pixels Save/Drag encode, and what
+    /// the quality preview encodes then decodes back. Returns nil with no source image.
+    func exportImage(crop: CGRect) -> CGImage? {
+        guard let source = sourceImage else { return nil }
+        var img = source
+        img = ImageProcessor.cropImage(img, to: crop) ?? img
+        if rotationAngle != 0 {
+            img = ImageProcessor.rotateImage(img, degrees: rotationAngle) ?? img
+        }
+        if flipHorizontal || flipVertical {
+            img = ImageProcessor.flipImage(img, horizontal: flipHorizontal,
+                                           vertical: flipVertical) ?? img
+        }
+        img = resizedToOutput(img, source: source, crop: crop)
+        if sharpenAmount > 0 {
+            img = ImageProcessor.sharpenImage(img, amount: sharpenAmount) ?? img
+        }
+        img = ImageProcessor.applyRGB(img, red: redMultiplier,
+                                      green: greenMultiplier, blue: blueMultiplier) ?? img
+        if grayscaleAmount > 0 {
+            img = ImageProcessor.applyGrayscale(img, amount: grayscaleAmount) ?? img
+        }
+        if sepiaAmount > 0 {
+            img = ImageProcessor.applySepia(img, amount: sepiaAmount) ?? img
+        }
+        return img
+    }
+
+    /// Size the cropped (and possibly rotated/flipped) image to the exact dimensions shown in the
+    /// size readout. With no rotation the image is resized straight to `ViewGeometry.outputPixelSize`,
+    /// correcting the sub-pixel drift that integer cropping + a float scale factor would otherwise
+    /// leave (so a locked 1000:300 lands on exactly 1000×300, matching the readout). Under an
+    /// arbitrary rotation the image has already been rotated to a different bounding box and the
+    /// readout is rotation-unaware (a documented quirk), so fall back to the uniform scale factor.
+    private func resizedToOutput(_ img: CGImage, source: CGImage, crop: CGRect) -> CGImage {
+        if rotationAngle != 0 {
+            guard scaleFactor != 1.0 else { return img }
+            return ImageProcessor.scaleImage(img, factor: scaleFactor) ?? img
+        }
+        let target = ViewGeometry.outputPixelSize(sourceWidth: source.width, sourceHeight: source.height,
+                                                  crop: crop, scale: scaleFactor)
+        guard img.width != target.width || img.height != target.height else { return img }
+        return ImageProcessor.resize(img, toWidth: target.width, height: target.height) ?? img
+    }
+
+    /// Metadata to embed on export, honoring the include/strip toggle.
+    var exportMetadata: [String: Any] { includeMetadata ? sourceMetadata : [:] }
+
+    /// The JPEG target byte budget when a valid Max KB is set (JPEG only), else nil.
+    var targetByteBudget: Int? {
+        guard exportFormat == .jpeg, let kb = Int(targetFileSizeKB), kb > 0 else { return nil }
+        return kb * 1024
+    }
+
+    /// Encode the export-ready image to the chosen format/quality/target size. Returns nil with no
+    /// source image; throws on encode failure or an unreachable target size.
+    func encodedExportData(crop: CGRect) throws -> Data? {
+        guard let img = exportImage(crop: crop) else { return nil }
+        if let budget = targetByteBudget {
+            return try ImageExporter.encodeJPEGToTargetSize(img, targetBytes: budget,
+                                                            metadata: exportMetadata)
+        }
+        return try ImageExporter.encode(img, format: exportFormat,
+                                        quality: jpegQuality, metadata: exportMetadata)
+    }
+
     // MARK: - Aspect ratios
 
     /// Apply a saved ratio and turn the lock on.
