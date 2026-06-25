@@ -28,6 +28,33 @@ final class ImagingCoreTests: XCTestCase {
         )!
     }
 
+    /// A many-colored gradient (tens of thousands of distinct colors), so quantizing to ≤256
+    /// colors measurably shrinks the file vs a lossless PNG.
+    static func makeGradientImage(width: Int = 256, height: Int = 256) -> CGImage {
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 255, count: height * bytesPerRow)
+        for y in 0..<height {
+            for x in 0..<width {
+                let i = y * bytesPerRow + x * 4
+                pixels[i]   = UInt8(x & 0xFF)
+                pixels[i+1] = UInt8(y & 0xFF)
+                pixels[i+2] = UInt8((x &+ y) & 0xFF)
+                pixels[i+3] = 255
+            }
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        return CGImage(
+            width: width, height: height,
+            bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil, shouldInterpolate: false,
+            intent: .defaultIntent
+        )!
+    }
+
     // MARK: - ViewGeometry
 
     func testImageRect_landscapeImageInPortraitView() {
@@ -415,6 +442,108 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(data[9],  UInt8(ascii: "E"))
         XCTAssertEqual(data[10], UInt8(ascii: "B"))
         XCTAssertEqual(data[11], UInt8(ascii: "P"))
+    }
+
+    func testEncode_webp_carriesExifMetadata() throws {
+        let img = Self.makeTestImage()
+        let metadata: [String: Any] = [
+            kCGImagePropertyExifDictionary as String: [
+                kCGImagePropertyExifUserComment as String: "QuickCropTest",
+            ],
+            kCGImagePropertyTIFFDictionary as String: [
+                kCGImagePropertyTIFFMake as String: "QuickCrop",
+            ],
+        ]
+        let data = try ImageExporter.encode(img, format: .webp, quality: 0.8, metadata: metadata)
+
+        // Still a valid RIFF/WEBP container after mux wrapping.
+        XCTAssertEqual(data[0], UInt8(ascii: "R"))
+        XCTAssertEqual(data[8], UInt8(ascii: "W"))
+
+        // The "EXIF" fourcc is present in the assembled RIFF container.
+        let exifFourcc = Data("EXIF".utf8)
+        XCTAssertNotNil(data.range(of: exifFourcc), "WebP should contain an EXIF chunk")
+
+        // Round-trip through Apple's own ImageIO WebP reader: the EXIF/TIFF tags must survive.
+        // Note: the WebP "EXIF" chunk carries the bare TIFF block (no "Exif\0\0" prefix) — that is
+        // the form ImageIO reads back here.
+        let src = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let props = try XCTUnwrap(
+            CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any]
+        )
+        let tiff = try XCTUnwrap(props[kCGImagePropertyTIFFDictionary as String] as? [String: Any])
+        XCTAssertEqual(tiff[kCGImagePropertyTIFFMake as String] as? String, "QuickCrop")
+        let exif = try XCTUnwrap(props[kCGImagePropertyExifDictionary as String] as? [String: Any])
+        XCTAssertEqual(exif[kCGImagePropertyExifUserComment as String] as? String, "QuickCropTest")
+    }
+
+    func testEncode_webp_noMetadata_hasNoExifChunk() throws {
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .webp, quality: 0.8, metadata: [:])
+        // Valid RIFF/WEBP container.
+        XCTAssertEqual(data[0],  UInt8(ascii: "R"))
+        XCTAssertEqual(data[1],  UInt8(ascii: "I"))
+        XCTAssertEqual(data[2],  UInt8(ascii: "F"))
+        XCTAssertEqual(data[3],  UInt8(ascii: "F"))
+        XCTAssertEqual(data[8],  UInt8(ascii: "W"))
+        XCTAssertEqual(data[9],  UInt8(ascii: "E"))
+        XCTAssertEqual(data[10], UInt8(ascii: "B"))
+        XCTAssertEqual(data[11], UInt8(ascii: "P"))
+        // No "EXIF" chunk fourcc when metadata is empty.
+        XCTAssertNil(data.range(of: Data("EXIF".utf8)),
+                     "WebP with empty metadata must contain no EXIF chunk")
+    }
+
+    func testEncode_avif_producesData() throws {
+        // AVIF encoding is only available on newer macOS; skip where the host can't encode it
+        // (the format is runtime-gated out of the picker there too).
+        try XCTSkipUnless(ExportFormat.available.contains(.avif),
+                          "AVIF encoder unavailable on this macOS")
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .avif, quality: 0.8)
+        XCTAssertGreaterThan(data.count, 100)
+        // AVIF is an ISOBMFF/HEIF container: bytes 4–7 are the "ftyp" box type.
+        XCTAssertEqual(data[4], UInt8(ascii: "f"))
+        XCTAssertEqual(data[5], UInt8(ascii: "t"))
+        XCTAssertEqual(data[6], UInt8(ascii: "y"))
+        XCTAssertEqual(data[7], UInt8(ascii: "p"))
+    }
+
+    func testEncodeAndDecode_avif_roundTrips() throws {
+        try XCTSkipUnless(ExportFormat.available.contains(.avif),
+                          "AVIF encoder unavailable on this macOS")
+        let img = Self.makeTestImage(width: 80, height: 60)
+        let result = try ImageExporter.encodeAndDecode(img, format: .avif, quality: 0.7, targetBytes: nil)
+        XCTAssertNotNil(result.image)
+        XCTAssertEqual(result.image?.width,  80)
+        XCTAssertEqual(result.image?.height, 60)
+        XCTAssertGreaterThan(result.byteCount, 100)
+    }
+
+    func testLossyPNG_producesIndexedPNG_andDecodes() throws {
+        // PNG-8 goes through the pngquant (libimagequant + libspng) seam, not ImageExporter.
+        let img   = Self.makeGradientImage(width: 256, height: 256)
+        let lossy = try LossyPNGEncoder.encode(img)
+
+        // Valid PNG signature (0x89 'P' 'N' 'G').
+        XCTAssertGreaterThan(lossy.count, 100)
+        XCTAssertEqual(lossy[0], 0x89)
+        XCTAssertEqual(lossy[1], UInt8(ascii: "P"))
+        XCTAssertEqual(lossy[2], UInt8(ascii: "N"))
+        XCTAssertEqual(lossy[3], UInt8(ascii: "G"))
+
+        // The IHDR color-type byte (offset 25) must be 3 = indexed/palette — the deterministic proof
+        // that quantization happened. A lossless CGImageDestination PNG is truecolor (type 2/6), so
+        // this is what distinguishes PNG-8 from plain PNG. (Comparing byte sizes is image-dependent:
+        // a smooth gradient compresses *better* losslessly than as a dithered palette, so size is
+        // not a reliable invariant.)
+        XCTAssertEqual(lossy[25], 3, "PNG-8 output should be an indexed/palette PNG (IHDR color type 3)")
+
+        // Decodes via ImageIO at the original dimensions.
+        let decoded = ImageExporter.decode(lossy)
+        XCTAssertNotNil(decoded)
+        XCTAssertEqual(decoded?.width,  256)
+        XCTAssertEqual(decoded?.height, 256)
     }
 
     func testTargetSizeJPEG_resultBelowTarget() throws {

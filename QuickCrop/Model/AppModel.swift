@@ -231,6 +231,9 @@ final class AppModel: ObservableObject {
     /// source image; throws on encode failure or an unreachable target size.
     func encodedExportData(crop: CGRect) throws -> Data? {
         guard let img = exportImage(crop: crop) else { return nil }
+        if exportFormat == .pngLossy {
+            return try LossyPNGEncoder.encode(img)
+        }
         if let budget = targetByteBudget {
             return try ImageExporter.encodeJPEGToTargetSize(img, targetBytes: budget,
                                                             metadata: exportMetadata)
@@ -317,19 +320,23 @@ struct Ratio: Codable, Identifiable, Equatable {
 enum ExportFormat: String, CaseIterable, Identifiable {
     case jpeg = "JPEG"
     case png  = "PNG"
+    case pngLossy = "PNG-8"   // lossy, palette-quantized PNG (see LossyPNGEncoder)
     case tiff = "TIFF"
     case gif  = "GIF"
     case webp = "WebP"
+    case avif = "AVIF"
 
     var id: String { rawValue }
 
     var fileExtension: String {
         switch self {
-        case .jpeg: return "jpg"
-        case .png:  return "png"
-        case .tiff: return "tiff"
-        case .gif:  return "gif"
-        case .webp: return "webp"
+        case .jpeg:     return "jpg"
+        case .png:      return "png"
+        case .pngLossy: return "png"
+        case .tiff:     return "tiff"
+        case .gif:      return "gif"
+        case .webp:     return "webp"
+        case .avif:     return "avif"
         }
     }
 
@@ -337,11 +344,39 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     /// the CGImageDestination type identifier, and the drag-out file-promise type.
     var utType: UTType {
         switch self {
-        case .jpeg: return .jpeg
-        case .png:  return .png
-        case .tiff: return .tiff
-        case .gif:  return .gif
-        case .webp: return .webP
+        case .jpeg:     return .jpeg
+        case .png:      return .png
+        case .pngLossy: return .png   // a real .png file, just palette-quantized
+        case .tiff:     return .tiff
+        case .gif:      return .gif
+        case .webp:     return .webP
+        case .avif:     return ExportFormat.avifType
         }
     }
+
+    /// Whether this format's export embeds EXIF/metadata — drives the Metadata toggle's visibility.
+    /// All ImageIO formats and WebP (via WebPMux) carry it; PNG-8 goes through the pngquant
+    /// quantizer, which writes none.
+    var carriesMetadata: Bool { self != .pngLossy }
+
+    /// `public.avif`, resolved by identifier (the static `UTType.avif` is macOS 14+, but our
+    /// floor is 13). The `?? .image` fallback never triggers in practice: AVIF is only ever
+    /// offered where the OS can encode it (see `available`), and those systems register the type.
+    static let avifType = UTType("public.avif") ?? .image
+
+    /// True for the lossy formats whose compression is driven by the shared quality slider.
+    var isQualityControlled: Bool { self == .jpeg || self == .webp || self == .avif }
+
+    /// The formats this OS can actually encode. AVIF encoding requires a newer macOS, so it's
+    /// hidden where ImageIO has no AVIF encoder — keeping the macOS 13 deployment floor intact.
+    /// JPEG/PNG/TIFF/GIF always go through ImageIO; WebP through the bundled libwebp.
+    static let available: [ExportFormat] = {
+        let encodable = Set((CGImageDestinationCopyTypeIdentifiers() as? [String]) ?? [])
+        return allCases.filter { fmt in
+            switch fmt {
+            case .avif: return encodable.contains("public.avif")
+            default:    return true
+            }
+        }
+    }()
 }

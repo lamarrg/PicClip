@@ -17,14 +17,14 @@ struct ExportPanel: View {
                 .font(.caption)
 
             Picker("", selection: $model.exportFormat) {
-                ForEach(ExportFormat.allCases) { fmt in
+                ForEach(ExportFormat.available) { fmt in
                     Text(fmt.rawValue).tag(fmt)
                 }
             }
             .pickerStyle(.segmented)
-            .frame(width: 250)
+            .frame(width: CGFloat(ExportFormat.available.count) * 50)
 
-            if model.exportFormat == .jpeg || model.exportFormat == .webp {
+            if model.exportFormat.isQualityControlled {
                 Divider().frame(height: 20)
                 Text("Quality")
                     .foregroundStyle(.secondary)
@@ -47,8 +47,9 @@ struct ExportPanel: View {
                     .textFieldStyle(.roundedBorder)
             }
 
-            // WebP never carries metadata (libwebp simple encoder), so the toggle is moot there.
-            if model.exportFormat != .webp {
+            // Shown only for formats that actually embed metadata. PNG-8 goes through the pngquant
+            // quantizer, which writes none, so the toggle is hidden there.
+            if model.exportFormat.carriesMetadata {
                 Divider().frame(height: 20)
                 Toggle("Metadata", isOn: $model.includeMetadata)
                     .help("Include EXIF/GPS metadata in the saved file. Turn off to strip location and camera info.")

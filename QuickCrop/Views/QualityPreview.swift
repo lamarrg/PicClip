@@ -120,8 +120,19 @@ struct QualityPreviewImage: View {
         let targetBytes = model.targetByteBudget
         let metadata = model.exportMetadata
 
-        let outcome: (image: CGImage?, byteCount: Int?, error: String?) =
-            await Task.detached(priority: .userInitiated) {
+        let outcome: (image: CGImage?, byteCount: Int?, error: String?)
+        if format == .pngLossy {
+            // PNG-8 uses the NSImage-based pngquant encoder, so it runs on the main actor (it's
+            // fast and debounced). Encode → decode back so the preview shows the real quantized
+            // result and its file size, like every other format.
+            do {
+                let data = try LossyPNGEncoder.encode(img)
+                outcome = (ImageExporter.decode(data), data.count, nil)
+            } catch {
+                outcome = (nil, nil, error.localizedDescription)
+            }
+        } else {
+            outcome = await Task.detached(priority: .userInitiated) {
                 do {
                     let r = try ImageExporter.encodeAndDecode(img, format: format, quality: quality,
                                                               targetBytes: targetBytes, metadata: metadata)
@@ -131,6 +142,7 @@ struct QualityPreviewImage: View {
                     return (nil, nil, error.localizedDescription)
                 }
             }.value
+        }
 
         if Task.isCancelled { return }
         preview.image = outcome.image

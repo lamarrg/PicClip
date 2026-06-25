@@ -35,7 +35,7 @@ enum ImageExporter {
         metadata: [String: Any] = [:]
     ) throws -> Data {
         if format == .webp {
-            return try encodeWebP(image, quality: quality)
+            return try encodeWebP(image, quality: quality, metadata: metadata)
         }
         let mutableData = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(
@@ -45,7 +45,7 @@ enum ImageExporter {
         ) else { throw ExportError.destinationCreationFailed }
 
         var props: [CFString: Any] = [:]
-        if format == .jpeg {
+        if format == .jpeg || format == .avif {
             props[kCGImageDestinationLossyCompressionQuality] = quality
         }
         let metaKeys: [CFString] = [
@@ -124,9 +124,16 @@ enum ImageExporter {
 
     /// Encode a CGImage to lossy WebP via libwebp. macOS's ImageIO can read WebP but has
     /// no WebP encoder, so this is the one format that does not go through CGImageDestination.
-    /// Note: source EXIF/metadata is NOT carried into WebP — libwebp's simple encoder writes
-    /// no metadata chunks (that needs the WebPMux API). See docs/known-issues.md.
-    private static func encodeWebP(_ image: CGImage, quality: Double) throws -> Data {
+    /// When `metadata` carries usable EXIF/TIFF/GPS/IPTC, the bare bitstream is wrapped in a RIFF
+    /// container with an "EXIF" chunk via the WebPMux API so the camera/date/GPS data survives;
+    /// with empty metadata the output is the bare `WebPEncodeRGBA` bitstream, byte-for-byte as before.
+    /// We carry EXIF only — never the source ICC profile — because the pixels are drawn into an
+    /// sRGB context below, so an inherited non-sRGB ICC profile would mismatch the encoded pixels.
+    private static func encodeWebP(
+        _ image: CGImage,
+        quality: Double,
+        metadata: [String: Any] = [:]
+    ) throws -> Data {
         let width  = image.width
         let height = image.height
         let bytesPerRow = width * 4
@@ -169,6 +176,45 @@ enum ImageExporter {
             throw ExportError.webpEncodingFailed
         }
         defer { WebPFree(out) }
-        return Data(bytes: out, count: encodedSize)
+        let bitstream = Data(bytes: out, count: encodedSize)
+
+        // No usable metadata → return the bare bitstream exactly as before (no mux wrapping).
+        guard let exif = MetadataCarrier.exifBlob(from: metadata, image: image) else {
+            return bitstream
+        }
+        return muxWebP(bitstream: bitstream, exif: exif) ?? bitstream
+    }
+
+    /// Wraps a bare WebP bitstream in a RIFF container carrying an "EXIF" chunk, via WebPMux.
+    /// Uses copy_data=1 throughout so libwebp owns its own copies of the bitstream and EXIF bytes
+    /// (our Swift `Data` buffers don't have to outlive the call). Returns `nil` on any mux failure
+    /// so the caller falls back to the bare bitstream rather than dropping the image.
+    private static func muxWebP(bitstream: Data, exif: Data) -> Data? {
+        guard let mux = WebPMuxNew() else { return nil }
+        defer { WebPMuxDelete(mux) }
+
+        let setOK = bitstream.withUnsafeBytes { rawBitstream -> Bool in
+            var image = WebPData(bytes: rawBitstream.bindMemory(to: UInt8.self).baseAddress,
+                                 size: bitstream.count)
+            guard WebPMuxSetImage(mux, &image, 1) == WEBP_MUX_OK else { return false }
+
+            return exif.withUnsafeBytes { rawExif -> Bool in
+                var chunk = WebPData(bytes: rawExif.bindMemory(to: UInt8.self).baseAddress,
+                                     size: exif.count)
+                // "EXIF" fourcc, passed as the const char[4] the API expects.
+                let fourcc: [CChar] = [0x45, 0x58, 0x49, 0x46] // 'E','X','I','F'
+                return WebPMuxSetChunk(mux, fourcc, &chunk, 1) == WEBP_MUX_OK
+            }
+        }
+        guard setOK else { return nil }
+
+        var assembled = WebPData()
+        WebPDataInit(&assembled)
+        guard WebPMuxAssemble(mux, &assembled) == WEBP_MUX_OK, let bytes = assembled.bytes else {
+            WebPDataClear(&assembled)
+            return nil
+        }
+        defer { WebPDataClear(&assembled) }
+        return Data(bytes: bytes, count: assembled.size)
     }
 }
