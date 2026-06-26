@@ -1,0 +1,77 @@
+#!/bin/bash
+#
+# notarize.sh - build, Developer-ID sign, notarize, and staple QuickCrop
+# so it opens with a plain double-click on any Mac (no Gatekeeper bypass).
+#
+# Usage:
+#   ./notarize.sh            # clean Release build, then sign + notarize + staple
+#   ./notarize.sh --no-build # reuse the already-built Release product
+#
+# One-time prerequisites (already done):
+#   - "Developer ID Application: Lamar Greene (2H5QQ8S295)" cert in the keychain
+#   - notarytool profile stored:  xcrun notarytool store-credentials "QuickCrop-notary" ...
+
+set -euo pipefail
+
+IDENTITY="Developer ID Application: Lamar Greene (2H5QQ8S295)"
+PROFILE="QuickCrop-notary"
+BUNDLE_ID="com.personal.quickcrop"
+DERIVED="build/DerivedData"
+BUILT_APP="$DERIVED/Build/Products/Release/QuickCrop.app"
+DIST_APP="QuickCrop.app"          # signed app left at repo root
+DIST_ZIP="QuickCrop.zip"          # final, sendable zip (notarized + stapled)
+SUBMIT_ZIP="QuickCrop-submit.zip" # temp zip for the notary upload
+
+cd "$(dirname "$0")"
+
+# 1. Build (unless --no-build)
+if [[ "${1:-}" != "--no-build" ]]; then
+  echo "==> Building Release..."
+  xcodebuild -project QuickCrop.xcodeproj -scheme QuickCrop \
+    -configuration Release -derivedDataPath "$DERIVED" \
+    build | tail -3
+fi
+
+[[ -d "$BUILT_APP" ]] || { echo "ERROR: ${BUILT_APP} not found - build first."; exit 1; }
+
+# 2. Copy the built product to the repo root
+echo "==> Staging ${DIST_APP} ..."
+rm -rf "$DIST_APP"
+ditto "$BUILT_APP" "$DIST_APP"
+
+# 3. Sign with Developer ID, hardened runtime, secure timestamp
+echo "==> Signing with Developer ID + hardened runtime ..."
+codesign --force --options runtime --timestamp \
+  --sign "$IDENTITY" "$DIST_APP"
+codesign --verify --strict --verbose=2 "$DIST_APP"
+
+# 4. Zip and submit for notarization (waits for Apple's verdict)
+echo "==> Submitting to Apple notary service (this can take a few minutes) ..."
+rm -f "$SUBMIT_ZIP"
+ditto -c -k --keepParent "$DIST_APP" "$SUBMIT_ZIP"
+xcrun notarytool submit "$SUBMIT_ZIP" --keychain-profile "$PROFILE" --wait
+rm -f "$SUBMIT_ZIP"
+
+# 5. Staple the ticket so it works offline
+echo "==> Stapling ticket ..."
+xcrun stapler staple "$DIST_APP"
+
+# 5b. Fix the modification date (ditto preserves the build's source mtimes,
+#     so Finder otherwise shows a stale "Date Modified"). touch only changes
+#     timestamps, not signed content, so the staple/signature stay valid.
+echo "==> Refreshing modification date ..."
+find "$DIST_APP" -exec touch {} +
+touch "$DIST_APP"
+mdimport "$DIST_APP" 2>/dev/null || true
+
+# 6. Verify Gatekeeper now accepts it
+echo "==> Gatekeeper assessment:"
+spctl -a -vvv --type execute "$DIST_APP"
+
+# 7. Package the sendable zip
+echo "==> Packaging ${DIST_ZIP} ..."
+rm -f "$DIST_ZIP"
+ditto -c -k --keepParent "$DIST_APP" "$DIST_ZIP"
+
+echo
+echo "DONE. ${DIST_ZIP} is notarized + stapled - friends can double-click to open."
