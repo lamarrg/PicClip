@@ -46,7 +46,10 @@ enum ImageExporter {
 
         var props: [CFString: Any] = [:]
         if format == .jpeg || format == .avif {
-            props[kCGImageDestinationLossyCompressionQuality] = quality
+            // ImageIO's AVIF encoder fails to finalize at *exactly* quality 1.0 (it can't satisfy
+            // that near-lossless request and returns false), so cap AVIF just below — visually
+            // identical, and it encodes. JPEG is fine across the full 0...1 range.
+            props[kCGImageDestinationLossyCompressionQuality] = (format == .avif) ? min(quality, 0.99) : quality
         }
         let metaKeys: [CFString] = [
             kCGImagePropertyExifDictionary,

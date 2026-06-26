@@ -509,6 +509,17 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(data[7], UInt8(ascii: "p"))
     }
 
+    func testEncode_avif_quality100_finalizes() throws {
+        // Regression: ImageIO's AVIF encoder fails to finalize at exactly quality 1.0, so the
+        // encoder caps AVIF just below — a 100% request must still produce a valid AVIF file.
+        try XCTSkipUnless(ExportFormat.available.contains(.avif),
+                          "AVIF encoder unavailable on this macOS")
+        let img  = Self.makeTestImage()
+        let data = try ImageExporter.encode(img, format: .avif, quality: 1.0)
+        XCTAssertGreaterThan(data.count, 100)
+        XCTAssertEqual(data[4], UInt8(ascii: "f"))  // "ftyp" box → valid AVIF/ISOBMFF
+    }
+
     func testEncodeAndDecode_avif_roundTrips() throws {
         try XCTSkipUnless(ExportFormat.available.contains(.avif),
                           "AVIF encoder unavailable on this macOS")
