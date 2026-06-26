@@ -232,7 +232,7 @@ final class AppModel: ObservableObject {
     func encodedExportData(crop: CGRect) throws -> Data? {
         guard let img = exportImage(crop: crop) else { return nil }
         if exportFormat == .pngLossy {
-            return try LossyPNGEncoder.encode(img)
+            return try LossyPNGEncoder.encode(img, quality: jpegQuality)
         }
         if let budget = targetByteBudget {
             return try ImageExporter.encodeJPEGToTargetSize(img, targetBytes: budget,
@@ -355,7 +355,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     }
 
     /// Whether this format's export embeds EXIF/metadata — drives the Metadata toggle's visibility.
-    /// All ImageIO formats and WebP (via WebPMux) carry it; PNG-8 goes through the pngquant
+    /// All ImageIO formats and WebP (via WebPMux) carry it; PNG-8 goes through the libimagequant
     /// quantizer, which writes none.
     var carriesMetadata: Bool { self != .pngLossy }
 
@@ -365,7 +365,10 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     static let avifType = UTType("public.avif") ?? .image
 
     /// True for the lossy formats whose compression is driven by the shared quality slider.
-    var isQualityControlled: Bool { self == .jpeg || self == .webp || self == .avif }
+    /// PNG-8 included: its slider maps to libimagequant's quality + palette size (see LossyPNGEncoder).
+    var isQualityControlled: Bool {
+        self == .jpeg || self == .webp || self == .avif || self == .pngLossy
+    }
 
     /// The formats this OS can actually encode. AVIF encoding requires a newer macOS, so it's
     /// hidden where ImageIO has no AVIF encoder — keeping the macOS 13 deployment floor intact.

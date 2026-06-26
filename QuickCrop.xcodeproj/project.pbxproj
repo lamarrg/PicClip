@@ -10,7 +10,7 @@
 		0811F360BACA33E2467D10AD /* LossyPNGEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7301A6158AE14B453371D165 /* LossyPNGEncoder.swift */; };
 		1194196960ACFBE0EAB9DADB /* ToolbarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 547C6E13D268E5C9BB6DD879 /* ToolbarView.swift */; };
 		2AD8319C2B155E492AB14492 /* ImageDropZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E474AFF2FF6DB1AAE153EDED /* ImageDropZone.swift */; };
-		2B13E727BB157B0C0C14293D /* pngquant in Frameworks */ = {isa = PBXBuildFile; productRef = D17B7BA090B5E4E998DE5DD5 /* pngquant */; };
+		2B13E727BB157B0C0C14293D /* CQuantPNG in Frameworks */ = {isa = PBXBuildFile; productRef = 4880783814209C2626B6B21A /* CQuantPNG */; };
 		4B293C7F9AFA2CA129D080DC /* QuickCropApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732FBE56EA478E6A9DAFA481 /* QuickCropApp.swift */; };
 		599D562F324F517751F53431 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9800213A920264DDE9BCFC /* AppModel.swift */; };
 		60E22022078481A973342BBC /* ViewGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D8E85C6391D7B70E75BD5DB /* ViewGeometry.swift */; };
@@ -59,6 +59,7 @@
 		DC67074B24A96DD32BB872B8 /* QualityPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QualityPreview.swift; sourceTree = "<group>"; };
 		DF0E3B76F1E4E9FE659815F9 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		E03C1750CDABD1D0A791CB34 /* QuickCrop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuickCrop.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E38D7A432AD165B0507C03A8 /* CQuantPNG */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CQuantPNG; path = LocalPackages/CQuantPNG; sourceTree = SOURCE_ROOT; };
 		E474AFF2FF6DB1AAE153EDED /* ImageDropZone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageDropZone.swift; sourceTree = "<group>"; };
 		E818DF75DC1E49F9DF4CE313 /* QuickCropTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuickCropTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E9D37B7C2678DE35B360A7E3 /* SavePanelHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavePanelHandler.swift; sourceTree = "<group>"; };
@@ -70,13 +71,21 @@
 			buildActionMask = 2147483647;
 			files = (
 				F15B1FCFA28CBBDAC3FFB864 /* libwebp in Frameworks */,
-				2B13E727BB157B0C0C14293D /* pngquant in Frameworks */,
+				2B13E727BB157B0C0C14293D /* CQuantPNG in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		147186667D716CA52DBBE1A4 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				E38D7A432AD165B0507C03A8 /* CQuantPNG */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
 		2AD82D85ABBFFAFAB1D008BB /* ImagingCore */ = {
 			isa = PBXGroup;
 			children = (
@@ -163,6 +172,7 @@
 		FFA2862D233C0FFCD9C1E54D = {
 			isa = PBXGroup;
 			children = (
+				147186667D716CA52DBBE1A4 /* Packages */,
 				948629329E0CDF0050A99814 /* QuickCrop */,
 				F4D11C5A99C36549CF49F5A3 /* QuickCropTests */,
 				5B1CE7B0416172A82F37CFF3 /* Products */,
@@ -186,7 +196,7 @@
 			name = QuickCrop;
 			packageProductDependencies = (
 				E29B45FAB9B962E3663183C8 /* libwebp */,
-				D17B7BA090B5E4E998DE5DD5 /* pngquant */,
+				4880783814209C2626B6B21A /* CQuantPNG */,
 			);
 			productName = QuickCrop;
 			productReference = E03C1750CDABD1D0A791CB34 /* QuickCrop.app */;
@@ -238,7 +248,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				F62C6B5FFB98B8E1802E6A64 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */,
-				CE7CF60268E7F606AE3AA87D /* XCRemoteSwiftPackageReference "pngquant.swift" */,
+				8F8F47FE9EF40F04184A6693 /* XCLocalSwiftPackageReference "LocalPackages/CQuantPNG" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5B1CE7B0416172A82F37CFF3 /* Products */;
@@ -518,15 +528,14 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		CE7CF60268E7F606AE3AA87D /* XCRemoteSwiftPackageReference "pngquant.swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/awxkee/pngquant.swift.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.5;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		8F8F47FE9EF40F04184A6693 /* XCLocalSwiftPackageReference "LocalPackages/CQuantPNG" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = LocalPackages/CQuantPNG;
 		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
 		F62C6B5FFB98B8E1802E6A64 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/SDWebImage/libwebp-Xcode.git";
@@ -538,10 +547,9 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		D17B7BA090B5E4E998DE5DD5 /* pngquant */ = {
+		4880783814209C2626B6B21A /* CQuantPNG */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = CE7CF60268E7F606AE3AA87D /* XCRemoteSwiftPackageReference "pngquant.swift" */;
-			productName = pngquant;
+			productName = CQuantPNG;
 		};
 		E29B45FAB9B962E3663183C8 /* libwebp */ = {
 			isa = XCSwiftPackageProductDependency;

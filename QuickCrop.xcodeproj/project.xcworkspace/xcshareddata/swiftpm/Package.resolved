@@ -1,5 +1,4 @@
 {
-  "originHash" : "3197bad68ed4c37e6a7a123f576059e2c25569416297b3222b1907643068c3df",
   "pins" : [
     {
       "identity" : "libwebp-xcode",
@@ -9,16 +8,7 @@
         "revision" : "0d60654eeefd5d7d2bef3835804892c40225e8b2",
         "version" : "1.5.0"
       }
-    },
-    {
-      "identity" : "pngquant.swift",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/awxkee/pngquant.swift.git",
-      "state" : {
-        "revision" : "5ab3151e66e5f4d87009c4d536bbb7a8b1db6f80",
-        "version" : "1.0.5"
-      }
     }
   ],
-  "version" : 3
+  "version" : 2
 }

@@ -47,8 +47,8 @@ struct ExportPanel: View {
                     .textFieldStyle(.roundedBorder)
             }
 
-            // Shown only for formats that actually embed metadata. PNG-8 goes through the pngquant
-            // quantizer, which writes none, so the toggle is hidden there.
+            // Shown only for formats that actually embed metadata. PNG-8 goes through the
+            // libimagequant quantizer, which writes none, so the toggle is hidden there.
             if model.exportFormat.carriesMetadata {
                 Divider().frame(height: 20)
                 Toggle("Metadata", isOn: $model.includeMetadata)

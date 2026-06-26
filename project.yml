@@ -31,12 +31,11 @@ packages:
   libwebp:
     url: https://github.com/SDWebImage/libwebp-Xcode.git
     from: "1.5.0"
-  # Lossy (palette-quantized) "PNG-8" export — libimagequant + libspng wrapper. The only macOS
-  # package that both quantizes to ≤256 colors and writes a real indexed PNG. Isolated to
-  # LossyPNGEncoder.swift so it can be removed cleanly (see that file's header).
-  pngquant:
-    url: https://github.com/awxkee/pngquant.swift.git
-    from: "1.0.5"
+  # Lossy (palette-quantized) "PNG-8" export — local package vendoring libimagequant + libspng
+  # (static xcframeworks) + a C shim, giving a real quality/colors dial. Replaces the awxkee
+  # `pngquant` remote package (speed-only API). Isolated to LossyPNGEncoder.swift for clean removal.
+  CQuantPNG:
+    path: LocalPackages/CQuantPNG
 targets:
   QuickCrop:
     type: application
@@ -48,8 +47,8 @@ targets:
     dependencies:
       - package: libwebp
         product: libwebp
-      - package: pngquant
-        product: pngquant
+      - package: CQuantPNG
+        product: CQuantPNG
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.quickcrop

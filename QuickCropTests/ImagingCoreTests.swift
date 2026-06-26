@@ -521,9 +521,9 @@ final class ImagingCoreTests: XCTestCase {
     }
 
     func testLossyPNG_producesIndexedPNG_andDecodes() throws {
-        // PNG-8 goes through the pngquant (libimagequant + libspng) seam, not ImageExporter.
+        // PNG-8 goes through the CQuantPNG (libimagequant + libspng) seam, not ImageExporter.
         let img   = Self.makeGradientImage(width: 256, height: 256)
-        let lossy = try LossyPNGEncoder.encode(img)
+        let lossy = try LossyPNGEncoder.encode(img, quality: 0.8)
 
         // Valid PNG signature (0x89 'P' 'N' 'G').
         XCTAssertGreaterThan(lossy.count, 100)
@@ -544,6 +544,47 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertNotNil(decoded)
         XCTAssertEqual(decoded?.width,  256)
         XCTAssertEqual(decoded?.height, 256)
+    }
+
+    func testLossyPNG_qualityDialChangesPalette() throws {
+        // The real dial: a lower quality must produce a smaller palette than a higher one. Proven by
+        // counting distinct colors in the decoded result (dithering only reuses palette colors, so
+        // distinct colors ≤ palette size).
+        let img  = Self.makeGradientImage(width: 128, height: 128)
+        let low  = try LossyPNGEncoder.encode(img, quality: 0.12)
+        let high = try LossyPNGEncoder.encode(img, quality: 1.0)
+        XCTAssertEqual(low[25],  3)   // both indexed PNGs
+        XCTAssertEqual(high[25], 3)
+
+        let lowColors  = Self.distinctColors(in: ImageExporter.decode(low))
+        let highColors = Self.distinctColors(in: ImageExporter.decode(high))
+        XCTAssertLessThan(lowColors, highColors,
+            "low-quality PNG-8 should use fewer palette colors (\(lowColors)) than high (\(highColors))")
+        XCTAssertLessThanOrEqual(lowColors, 64, "low quality should yield a small palette, got \(lowColors)")
+    }
+
+    /// Count the distinct RGBA colors in a decoded image (used to prove the PNG-8 palette shrank).
+    static func distinctColors(in image: CGImage?) -> Int {
+        guard let image else { return -1 }
+        let w = image.width, h = image.height
+        let bpr = w * 4
+        var px = [UInt8](repeating: 0, count: h * bpr)
+        px.withUnsafeMutableBytes { raw in
+            if let ctx = CGContext(data: raw.baseAddress, width: w, height: h,
+                                   bitsPerComponent: 8, bytesPerRow: bpr,
+                                   space: CGColorSpaceCreateDeviceRGB(),
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+        }
+        var set = Set<UInt32>()
+        var i = 0
+        while i < px.count {
+            set.insert((UInt32(px[i]) << 24) | (UInt32(px[i+1]) << 16)
+                       | (UInt32(px[i+2]) << 8) | UInt32(px[i+3]))
+            i += 4
+        }
+        return set.count
     }
 
     func testTargetSizeJPEG_resultBelowTarget() throws {
