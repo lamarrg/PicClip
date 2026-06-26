@@ -55,6 +55,11 @@ unsigned char *cquant_encode_png8(const unsigned char *rgba, int width, int heig
         return NULL;
     }
     spng_set_option(ctx, SPNG_ENCODE_TO_BUFFER, 1);
+    // Maximize size reduction for the palette image: highest zlib level, and NO row filtering —
+    // PNG filters help truecolor scanlines but usually inflate indexed (palette) data, so optimal
+    // PNG-8 encoders use filter "none" for color-type 3.
+    spng_set_option(ctx, SPNG_IMG_COMPRESSION_LEVEL, 9);
+    spng_set_option(ctx, SPNG_FILTER_CHOICE, SPNG_FILTER_CHOICE_NONE);
 
     struct spng_ihdr ihdr;
     memset(&ihdr, 0, sizeof(ihdr));
