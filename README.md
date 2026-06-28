@@ -32,11 +32,47 @@ xcodebuild -project QuickCrop.xcodeproj -scheme QuickCrop test \
   -destination 'platform=macOS,arch=arm64'
 ```
 
-## Signing
+## Signing & distribution
 
-Ad-hoc / "Sign to Run Locally". Built and signed automatically by Xcode for the
-build machine. First launch on the same machine runs without Gatekeeper workarounds.
-No paid Developer ID required.
+**Local use (default).** Ad-hoc / "Sign to Run Locally" — Xcode signs the build
+automatically for the build machine. First launch on the *same* machine runs without
+Gatekeeper workarounds. No paid Developer ID required. An ad-hoc build copied to
+*another* Mac will be blocked by Gatekeeper (it must be notarized — see below).
+
+**Notarized build (for sharing).** To produce a build that opens with a plain
+double-click on any Mac — no right-click→Open, no "Open Anyway", no `xattr` — run:
+
+```bash
+./notarize.sh            # clean Release build → sign → notarize → staple → package
+./notarize.sh --no-build # reuse the last Release build (skip rebuild)
+```
+
+This builds Release, signs with **Developer ID Application** + hardened runtime + a
+secure timestamp, submits to Apple's notary service (waits for the verdict), staples
+the ticket (so it validates offline), verifies with `spctl`, and writes a sendable
+`QuickCrop.zip` (universal x86_64 + arm64). Notarization is **per-build** — re-run the
+script after any code change you want to redistribute (~2–5 min, mostly Apple's queue).
+
+One-time prerequisites (interactive, tied to an Apple ID — not done by the script):
+
+1. A **Developer ID Application** certificate in the keychain (Xcode ▸ Settings ▸
+   Accounts ▸ Manage Certificates ▸ ＋ ▸ Developer ID Application). An "Apple
+   Development" cert *cannot* notarize.
+2. A stored `notarytool` credential:
+
+   ```bash
+   xcrun notarytool store-credentials "QuickCrop-notary" \
+     --apple-id "<apple-id>" --team-id <TEAM_ID> --password "<app-specific-password>"
+   ```
+
+   Use the **Developer ID** team ID (find it with
+   `security find-identity -v -p codesigning` — it's in parentheses after the cert
+   name), and an app-specific password from appleid.apple.com. The signing identity
+   and `--team-id` in `notarize.sh` must match this cert.
+
+The bundle is a single statically-linked executable (libwebp + the local CQuantPNG
+package compile in; no nested frameworks/dylibs), so hardened runtime needs no
+entitlements file.
 
 ## Deployment target
 
