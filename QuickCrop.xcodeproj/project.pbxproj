@@ -10,6 +10,7 @@
 		1194196960ACFBE0EAB9DADB /* ToolbarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 547C6E13D268E5C9BB6DD879 /* ToolbarView.swift */; };
 		2AD8319C2B155E492AB14492 /* ImageDropZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = E474AFF2FF6DB1AAE153EDED /* ImageDropZone.swift */; };
 		4B293C7F9AFA2CA129D080DC /* QuickCropApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732FBE56EA478E6A9DAFA481 /* QuickCropApp.swift */; };
+		577AA1137764E13EC5C8889F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 15980137EBF7DF4150ED8299 /* Assets.xcassets */; };
 		599D562F324F517751F53431 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E9800213A920264DDE9BCFC /* AppModel.swift */; };
 		60E22022078481A973342BBC /* ViewGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D8E85C6391D7B70E75BD5DB /* ViewGeometry.swift */; };
 		6967BDAE91974C6E5F270754 /* QualityPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC67074B24A96DD32BB872B8 /* QualityPreview.swift */; };
@@ -39,6 +40,7 @@
 
 /* Begin PBXFileReference section */
 		0C732C55A1ACF37F246D4F5E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		15980137EBF7DF4150ED8299 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		18B19CFBB638DC940D0FBB0F /* ImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageProcessor.swift; sourceTree = "<group>"; };
 		2812CCCE0D46116226B00683 /* CropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropOverlayView.swift; sourceTree = "<group>"; };
 		332A5F02D2011A516456452E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -119,6 +121,7 @@
 		948629329E0CDF0050A99814 /* QuickCrop */ = {
 			isa = PBXGroup;
 			children = (
+				15980137EBF7DF4150ED8299 /* Assets.xcassets */,
 				332A5F02D2011A516456452E /* Info.plist */,
 				3A760124FF03DED665DC2582 /* App */,
 				A5263D81F20B34BFAF216868 /* Export */,
@@ -172,6 +175,7 @@
 			buildConfigurationList = 4E619C6669412FC2A78157AC /* Build configuration list for PBXNativeTarget "QuickCrop" */;
 			buildPhases = (
 				8AE8C7119DE9B5ACB356C90F /* Sources */,
+				D7584E8FFE7BB2AF8964BC73 /* Resources */,
 				2FB6FBE1937584BEBA8C4122 /* Frameworks */,
 			);
 			buildRules = (
@@ -243,6 +247,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D7584E8FFE7BB2AF8964BC73 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				577AA1137764E13EC5C8889F /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		8AE8C7119DE9B5ACB356C90F /* Sources */ = {

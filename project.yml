@@ -48,6 +48,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.quickcrop
         INFOPLIST_FILE: QuickCrop/Info.plist
         CODE_SIGN_ENTITLEMENTS: QuickCrop/QuickCrop.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_TESTABILITY: YES
   QuickCropTests:
     type: bundle.unit-test
