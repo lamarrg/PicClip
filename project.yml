@@ -44,6 +44,7 @@ targets:
       - path: QuickCrop
         excludes:
           - "**/*.md"
+          - "**/*.entitlements"
     dependencies:
       - package: libwebp
         product: libwebp
@@ -53,6 +54,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.quickcrop
         INFOPLIST_FILE: QuickCrop/Info.plist
+        CODE_SIGN_ENTITLEMENTS: QuickCrop/QuickCrop.entitlements
         ENABLE_TESTABILITY: YES
   QuickCropTests:
     type: bundle.unit-test

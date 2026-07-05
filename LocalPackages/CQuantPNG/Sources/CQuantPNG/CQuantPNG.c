@@ -73,7 +73,11 @@ unsigned char *cquant_encode_png8(const unsigned char *rgba, int width, int heig
     struct spng_trns trns;
     memset(&plte, 0, sizeof(plte));
     memset(&trns, 0, sizeof(trns));
-    for (unsigned int i = 0; i < pal->count; i++) {
+    // plte.entries and trns.type3_alpha are fixed [256] arrays; pal->count comes from a vendored
+    // binary that just processed untrusted pixel data, so clamp it locally rather than trusting
+    // the liq contract — an oversized count would otherwise overflow these stack buffers.
+    unsigned int pal_count = pal->count > 256 ? 256 : pal->count;
+    for (unsigned int i = 0; i < pal_count; i++) {
         plte.entries[plte.n_entries].red   = pal->entries[i].r;
         plte.entries[plte.n_entries].green = pal->entries[i].g;
         plte.entries[plte.n_entries].blue  = pal->entries[i].b;

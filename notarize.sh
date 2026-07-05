@@ -39,9 +39,16 @@ echo "==> Staging ${DIST_APP} ..."
 rm -rf "$DIST_APP"
 ditto "$BUILT_APP" "$DIST_APP"
 
-# 3. Sign with Developer ID, hardened runtime, secure timestamp
-echo "==> Signing with Developer ID + hardened runtime ..."
+# 3. Sign with Developer ID, hardened runtime, secure timestamp.
+#    --entitlements is required: a bare re-sign REPLACES the signature with one carrying
+#    zero entitlements, silently stripping the App Sandbox from the shipped app (found in
+#    the 2026-07-05 security audit). The checked-in entitlements file holds exactly the two
+#    intended keys (app-sandbox + user-selected read/write) — do NOT use
+#    --preserve-metadata=entitlements instead, which would carry the ad-hoc build's
+#    get-task-allow into the Developer ID signature and fail notarization.
+echo "==> Signing with Developer ID + hardened runtime + sandbox entitlements ..."
 codesign --force --options runtime --timestamp \
+  --entitlements QuickCrop/QuickCrop.entitlements \
   --sign "$IDENTITY" "$DIST_APP"
 codesign --verify --strict --verbose=2 "$DIST_APP"
 

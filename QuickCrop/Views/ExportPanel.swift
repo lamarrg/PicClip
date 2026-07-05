@@ -7,8 +7,6 @@ struct ExportPanel: View {
     // Held as a plain reference, not @ObservedObject/@EnvironmentObject, so this view does
     // NOT re-render while the crop is dragged. The current rect is read at export time only.
     let cropState: CropState
-    @State private var exportError: String?
-    @State private var isExporting = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -23,6 +21,7 @@ struct ExportPanel: View {
             }
             .pickerStyle(.segmented)
             .frame(width: CGFloat(ExportFormat.available.count) * 50)
+            .accessibilityLabel("Export format")
 
             if model.exportFormat.isQualityControlled {
                 Divider().frame(height: 20)
@@ -31,6 +30,7 @@ struct ExportPanel: View {
                     .font(.caption)
                 Slider(value: $model.jpegQuality, in: 0.1...1.0)
                     .frame(width: 100)
+                    .accessibilityLabel("Quality")
                 Text("\(Int(model.jpegQuality * 100))%")
                     .monospacedDigit()
                     .lineLimit(1)
@@ -45,6 +45,7 @@ struct ExportPanel: View {
                 TextField("unlimited", text: $model.targetFileSizeKB)
                     .frame(width: 70)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Maximum file size in kilobytes")
             }
 
             // Shown only for formats that actually embed metadata. PNG-8 goes through the
@@ -57,26 +58,28 @@ struct ExportPanel: View {
 
             Spacer()
 
-            if let err = exportError {
+            if let err = model.exportError {
                 Text(err)
                     .foregroundStyle(.red)
                     .font(.caption)
+                    .lineLimit(1)
             }
 
-            Button(action: doExport) {
+            Button { model.performSave(crop: cropState.rect) } label: {
                 // Keep the label always laid out so the button's size is constant; overlay the
                 // spinner during export (label hidden via opacity) so pressing Save doesn't
                 // resize the button and reflow the row.
                 Label("Save…", systemImage: "arrow.down.doc")
-                    .opacity(isExporting ? 0 : 1)
+                    .opacity(model.isExporting ? 0 : 1)
                     .overlay {
-                        if isExporting {
+                        if model.isExporting {
                             ProgressView().scaleEffect(0.6)
                         }
                     }
             }
-            .disabled(model.sourceImage == nil || isExporting)
-            .keyboardShortcut("s", modifiers: .command)
+            .disabled(model.sourceImage == nil || model.isExporting)
+            // ⌘S lives on the File ▸ Save… menu item (QuickCropApp), which calls the same
+            // model.performSave — a second shortcut here would lose the key-equivalent race.
 
             DragToExportButton(cropState: cropState)
                 .frame(width: 64, height: 24)
@@ -86,23 +89,6 @@ struct ExportPanel: View {
         .padding(.vertical, 8)
         .background(Color(nsColor: .windowBackgroundColor))
     }
-
-    private func doExport() {
-        guard model.sourceImage != nil else { return }
-        isExporting = true
-        exportError = nil
-
-        Task { @MainActor in
-            defer { isExporting = false }
-            do {
-                guard let data = try model.encodedExportData(crop: cropState.rect) else { return }
-                SavePanelHandler.save(data: data, format: model.exportFormat)
-            } catch {
-                exportError = error.localizedDescription
-            }
-        }
-    }
-
 }
 
 // MARK: - Drag handle
@@ -134,13 +120,28 @@ final class DragHandleView: NSView, NSDraggingSource {
     private var activeDragDelegate: DragOutProvider?
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.secondaryLabelColor.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4).fill()
+        // Semantic fill/text pair so both light and dark mode read correctly — the previous
+        // secondaryLabelColor fill + fixed white text was white-on-light-gray in dark mode.
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4)
+        NSColor.controlColor.setFill()
+        shape.fill()
+        NSColor.separatorColor.setStroke()
+        shape.lineWidth = 1
+        shape.stroke()
         let attrs: [NSAttributedString.Key: Any] = [
-            .foregroundColor: NSColor.white,
+            .foregroundColor: NSColor.labelColor,
             .font: NSFont.systemFont(ofSize: 11)
         ]
         ("⠿ Drag" as NSString).draw(in: bounds.insetBy(dx: 6, dy: 4), withAttributes: attrs)
+    }
+
+    // MARK: - Accessibility (a bare NSView exposes nothing to VoiceOver)
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityLabel() -> String? { "Drag to export" }
+    override func accessibilityHelp() -> String? {
+        "Drag this to Finder or Mail to export the image, or use Save (Command-S)"
     }
 
     override func mouseDown(with event: NSEvent) { downEvent = event }
@@ -153,7 +154,12 @@ final class DragHandleView: NSView, NSDraggingSource {
         activeDragDelegate = delegate
         let provider  = NSFilePromiseProvider(fileType: utType.identifier, delegate: delegate)
         let item      = NSDraggingItem(pasteboardWriter: provider)
-        item.setDraggingFrame(bounds, contents: NSImage(size: bounds.size))
+        // Show the promised file's type icon under the cursor — `NSImage(size:)` has no
+        // representations, so the drag was invisible (nothing appears to be dragged).
+        let icon = NSWorkspace.shared.icon(for: utType)
+        icon.size = NSSize(width: 32, height: 32)
+        let dragFrame = NSRect(x: bounds.midX - 16, y: bounds.midY - 16, width: 32, height: 32)
+        item.setDraggingFrame(dragFrame, contents: icon)
         beginDraggingSession(with: [item], event: de, source: self)
         downEvent = nil
     }

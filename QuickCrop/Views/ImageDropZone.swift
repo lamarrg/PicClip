@@ -32,6 +32,7 @@ struct ImageDropZone: View {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 52))
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)   // decorative — the text below carries the message
             Text("Drop an image here")
                 .font(.title2)
                 .foregroundStyle(.secondary)
@@ -62,8 +63,15 @@ struct ImageDropZone: View {
 
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
             provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                guard let data,
-                      let nsImage = NSImage(data: data),
+                guard let data else { return }
+                // Same declared-dimensions check as the file path, where the data is a format
+                // ImageIO can inspect — before NSImage builds the full raster.
+                if let src = CGImageSourceCreateWithData(data as CFData, nil),
+                   !declaredPixelsAcceptable(src) {
+                    Task { @MainActor in showLoadError(oversizedMessage) }
+                    return
+                }
+                guard let nsImage = NSImage(data: data),
                       let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil)
                 else { return }
                 Task { @MainActor in model.loadImage(cgImage) }
@@ -86,10 +94,51 @@ struct ImageDropZone: View {
 
     @MainActor
     static func loadImage(from url: URL, into model: AppModel) {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            showLoadError("“\(url.lastPathComponent)” isn't an image QuickCrop can read.")
+            return
+        }
+        guard declaredPixelsAcceptable(source) else {
+            showLoadError(oversizedMessage)
+            return
+        }
+        guard let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            showLoadError("“\(url.lastPathComponent)” couldn't be decoded.")
+            return
+        }
         let meta = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]) ?? [:]
         model.loadImage(cgImage, metadata: meta)
+    }
+
+    // MARK: - Load-safety checks
+
+    /// Ceiling on total pixels accepted on load (≈250 megapixels ≈ 1 GB of RGBA). A crafted file
+    /// a few KB on disk can declare absurd dimensions (e.g. 100,000 × 100,000); decoding it would
+    /// thrash memory before failing, so reject from the header before creating the full raster.
+    private static let maxLoadPixels = 250_000_000
+
+    private static let oversizedMessage =
+        "The image's dimensions are too large to open (over 250 megapixels)."
+
+    /// Reads the declared pixel dimensions from the image header (no raster decode) and checks
+    /// them against `maxLoadPixels`. Images whose header omits the dimensions are rejected —
+    /// their decode cost can't be known in advance.
+    private static func declaredPixelsAcceptable(_ source: CGImageSource) -> Bool {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+              let w = props[kCGImagePropertyPixelWidth as String] as? Int,
+              let h = props[kCGImagePropertyPixelHeight as String] as? Int else { return false }
+        return w > 0 && h > 0 && w * h <= maxLoadPixels
+    }
+
+    /// Surfaces a load failure to the user — a silent no-op after an accepted drop reads as the
+    /// app being broken (the drop highlight said "yes", then nothing happened).
+    @MainActor
+    private static func showLoadError(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Couldn't Open Image"
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.runModal()
     }
 
     /// Load an image from the general pasteboard (⌘V). Tries, in order: a copied image file
@@ -111,11 +160,16 @@ struct ImageDropZone: View {
         }
 
         // 2) Raw image data (screenshot, copied from a browser). Decode via CGImageSource so any
-        //    embedded metadata/orientation is read, matching the file path.
+        //    embedded metadata/orientation is read, matching the file path — including the same
+        //    declared-dimensions check before the full-raster decode.
         for utType in [UTType.png, UTType.tiff, UTType.jpeg] {
             if let data = pb.data(forType: NSPasteboard.PasteboardType(utType.identifier)),
-               let src  = CGImageSourceCreateWithData(data as CFData, nil),
-               let cg   = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+               let src  = CGImageSourceCreateWithData(data as CFData, nil) {
+                guard declaredPixelsAcceptable(src) else {
+                    showLoadError(oversizedMessage)
+                    return true
+                }
+                guard let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
                 let meta = (CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any]) ?? [:]
                 model.loadImage(cg, metadata: meta)
                 return true

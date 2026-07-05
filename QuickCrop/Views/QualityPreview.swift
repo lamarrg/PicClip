@@ -32,13 +32,13 @@ struct QualityPreviewImage: View {
     var body: some View {
         ZStack {
             if let img = preview.image {
-                Image(img, scale: 1.0, label: Text(""))
+                Image(img, scale: 1.0, label: Text("Encoded preview"))
                     .resizable()
                     .aspectRatio(contentMode: .fit)
             } else if let fallback = geometryFallback {
                 // Shown only until the first encode lands (no blank flash); afterwards the previous
                 // encoded image stays put while a new one renders.
-                Image(fallback, scale: 1.0, label: Text(""))
+                Image(fallback, scale: 1.0, label: Text("Cropped preview"))
                     .resizable()
                     .aspectRatio(contentMode: .fit)
             }

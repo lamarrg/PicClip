@@ -18,13 +18,13 @@ struct EffectsPanelView: View {
         // whole Effects group drops to its own row when the window is too narrow).
         HStack(alignment: .center, spacing: 10) {
             horizontalChip("Sharpen", systemImage: "sparkles") {
-                compactSlider($model.sharpenAmount, range: 0...1)
+                compactSlider($model.sharpenAmount, range: 0...1, label: "Sharpen")
             }
             horizontalChip("Grayscale", systemImage: "circle.lefthalf.filled") {
-                compactSlider($model.grayscaleAmount, range: 0...1)
+                compactSlider($model.grayscaleAmount, range: 0...1, label: "Grayscale")
             }
             horizontalChip("Sepia", systemImage: "camera.filters") {
-                compactSlider($model.sepiaAmount, range: 0...1)
+                compactSlider($model.sepiaAmount, range: 0...1, label: "Sepia")
             }
             rgbChip
             resetButton
@@ -62,9 +62,9 @@ struct EffectsPanelView: View {
                 .lineLimit(1)
                 .fixedSize()
             VStack(alignment: .leading, spacing: 2) {
-                channelRow("R", color: .red,   value: $model.redMultiplier)
-                channelRow("G", color: .green, value: $model.greenMultiplier)
-                channelRow("B", color: .blue,  value: $model.blueMultiplier)
+                channelRow("R", name: "Red channel",   color: .red,   value: $model.redMultiplier)
+                channelRow("G", name: "Green channel", color: .green, value: $model.greenMultiplier)
+                channelRow("B", name: "Blue channel",  color: .blue,  value: $model.blueMultiplier)
             }
         }
         .padding(.horizontal, 8)
@@ -72,8 +72,10 @@ struct EffectsPanelView: View {
         .background(chipBackground)
     }
 
-    /// One RGB channel: a color-coded letter, a tight slider, and a percent field.
-    private func channelRow(_ label: String, color: Color, value: Binding<Double>) -> some View {
+    /// One RGB channel: a color-coded letter, a tight slider, and a percent field. `name` is the
+    /// spoken accessibility name ("Red channel") — the visible letter alone is ambiguous.
+    private func channelRow(_ label: String, name: String, color: Color,
+                            value: Binding<Double>) -> some View {
         HStack(spacing: 5) {
             Text(label)
                 .font(.caption2.weight(.semibold))
@@ -83,18 +85,22 @@ struct EffectsPanelView: View {
             Slider(value: value, in: 0...2)
                 .frame(width: 70)
                 .controlSize(.mini)
+                .accessibilityLabel(name)
                 .help("\(label) channel (100% = unchanged)")
-            percentField(value, range: 0...2)
+            percentField(value, range: 0...2, label: name)
         }
     }
 
-    /// A compact slider + percent field for a 0...1 amount (horizontal chips).
-    private func compactSlider(_ value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+    /// A compact slider + percent field for a 0...1 amount (horizontal chips). `label` names the
+    /// controls for VoiceOver — the chip's visible caption is a separate, unassociated element.
+    private func compactSlider(_ value: Binding<Double>, range: ClosedRange<Double>,
+                               label: String) -> some View {
         HStack(spacing: 5) {
             Slider(value: value, in: range)
                 .frame(width: 86)
                 .controlSize(.mini)
-            percentField(value, range: range)
+                .accessibilityLabel(label)
+            percentField(value, range: range, label: label)
         }
     }
 
@@ -117,6 +123,7 @@ struct EffectsPanelView: View {
         }
         .controlSize(.small)
         .disabled(model.effectsAreDefault)
+        .accessibilityLabel("Reset all effects")
         .help("Reset all effects to their default values")
     }
 
@@ -124,7 +131,9 @@ struct EffectsPanelView: View {
 
     /// An editable percentage field that stays in lockstep with its slider. Shows the
     /// value as a whole-number percent; typing a number sets it, clamped to `range`.
-    private func percentField(_ value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+    /// `label` names the field for VoiceOver (e.g. "Sharpen percentage").
+    private func percentField(_ value: Binding<Double>, range: ClosedRange<Double>,
+                              label: String) -> some View {
         HStack(spacing: 1) {
             TextField("", value: percentBinding(value, range: range), format: .number)
                 .textFieldStyle(.roundedBorder)
@@ -132,6 +141,7 @@ struct EffectsPanelView: View {
                 .monospacedDigit()
                 .font(.caption)
                 .frame(width: 38)
+                .accessibilityLabel("\(label) percentage")
                 .help("Type a percentage")
             Text("%")
                 .font(.caption)

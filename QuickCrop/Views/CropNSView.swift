@@ -16,6 +16,9 @@ final class CropNSView: NSView {
         didSet { if lockedAspect != oldValue { needsDisplay = true } }
     }
     var rotationActive: Bool = false
+    // Source image dimensions in pixels — used only to describe the selection to accessibility
+    // clients (VoiceOver) in real output pixels. Not part of any geometry math.
+    var sourcePixelSize: CGSize = .zero
     var onCropChange: ((CGRect) -> Void)?
     // Fired true on mouseDown / false on mouseUp so the live size readout can drop its
     // NSTextField-backed editable fields for a cheap `Text` during the drag.
@@ -46,7 +49,8 @@ final class CropNSView: NSView {
         // view when the selection is at the image edge (e.g. a full-frame crop), so only its
         // inner half was grabbable. Insetting keeps the whole handle grabbable everywhere.
         // (Edge handles stay centered along their parallel axis; corner handles tuck into the
-        // corner.) Used for both drawing and hit-testing, so the two always agree.
+        // corner.) This rect is drawn as-is; hit-testing inflates it (see mouseDown), so the
+        // visual and the grab zone stay centered on the same spot.
         let leftX = sel.minX, midX = sel.midX - h, rightX  = sel.maxX - s
         let topY  = sel.minY, midY = sel.midY - h, bottomY = sel.maxY - s
         let origin: CGPoint
@@ -77,20 +81,26 @@ final class CropNSView: NSView {
         mask.windingRule = .evenOdd
         mask.fill()
 
-        // Selection border
+        // Selection border — dual-tone (a dark halo under the white line) so it stays visible
+        // over any image content; a lone white border disappears on light photos.
+        NSColor.black.withAlphaComponent(0.55).setStroke()
+        let halo = NSBezierPath(rect: sel)
+        halo.lineWidth = 3.5
+        halo.stroke()
         NSColor.white.setStroke()
         let border = NSBezierPath(rect: sel)
         border.lineWidth = 1.5
         border.stroke()
 
-        // Handles
+        // Handles — white fill with a solid dark outline (the old 0.5pt 60%-gray hairline was
+        // near-invisible on light images, and the handles sit INSIDE the undimmed selection).
         NSColor.white.setFill()
-        NSColor.gray.withAlphaComponent(0.6).setStroke()
+        NSColor.black.withAlphaComponent(0.55).setStroke()
         for handle in Handle.allCases {
             let hr = handleRect(for: handle, sel: sel)
             let path = NSBezierPath(rect: hr)
             path.fill()
-            path.lineWidth = 0.5
+            path.lineWidth = 1
             path.stroke()
         }
     }
@@ -108,6 +118,8 @@ final class CropNSView: NSView {
     private var dragStateNotified = false
 
     override func mouseDown(with event: NSEvent) {
+        // Clicking the canvas gives it keyboard focus, so arrow-key crop nudging works right away.
+        window?.makeFirstResponder(self)
         let pt = convert(event.locationInWindow, from: nil)
         // ⌥-drag pans the (zoomed) image instead of editing the crop selection.
         if event.modifierFlags.contains(.option) {
@@ -116,7 +128,12 @@ final class CropNSView: NSView {
             return
         }
         let sel = ViewGeometry.cropRectToView(cropRect, imageRect: imageRect)
-        activeHandle = Handle.allCases.first { handleRect(for: $0, sel: sel).contains(pt) }
+        // Handles hit-test against a 24×24pt zone (the 8×8 visual inflated by 8 per side) —
+        // meets the WCAG minimum target size, and stops a near-miss on a handle from becoming
+        // a destructive selection *move*. Drawing still uses the un-inflated rect.
+        activeHandle = Handle.allCases.first {
+            handleRect(for: $0, sel: sel).insetBy(dx: -8, dy: -8).contains(pt)
+        }
         dragStart     = pt
         dragStartCrop = cropRect
     }
@@ -179,6 +196,73 @@ final class CropNSView: NSView {
     override func magnify(with event: NSEvent) {
         guard event.magnification != 0 else { return }
         onZoom?(1 + event.magnification, convert(event.locationInWindow, from: nil))
+    }
+
+    // MARK: - Keyboard interaction
+    //
+    // The crop selection is fully keyboard-operable: arrow keys move it, Shift+arrows resize it
+    // (driving the bottom-right handle through the same math as a mouse drag, so min-size,
+    // bounds, and the aspect lock all hold), and Option makes either step 10×. The view takes
+    // focus on click, and via Tab with Full Keyboard Access; the standard focus ring shows when
+    // it has keyboard focus.
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { bounds.fill() }
+
+    override func keyDown(with event: NSEvent) {
+        guard !imageRect.isEmpty else { super.keyDown(with: event); return }
+        let big = event.modifierFlags.contains(.option)
+        let stepX = (big ? 10.0 : 1.0) / imageRect.width    // 1 canvas point per press, 10 with ⌥
+        let stepY = (big ? 10.0 : 1.0) / imageRect.height
+
+        var dx = 0.0, dy = 0.0
+        switch event.specialKey {
+        case .leftArrow?:  dx = -stepX
+        case .rightArrow?: dx = stepX
+        case .upArrow?:    dy = -stepY
+        case .downArrow?:  dy = stepY
+        default:
+            super.keyDown(with: event)
+            return
+        }
+
+        let updated: CGRect
+        if event.modifierFlags.contains(.shift) {
+            updated = applied(handle: .bottomRight, dx: dx, dy: dy, to: cropRect)
+        } else {
+            updated = cropRect.offsetBy(dx: dx, dy: dy)
+        }
+        cropRect = clamped(updated)
+        onCropChange?(cropRect)
+        NSAccessibility.post(element: self, notification: .valueChanged)
+    }
+
+    // MARK: - Accessibility
+    //
+    // A bare NSView exposes nothing — without these overrides the entire editing canvas (the
+    // app's core interaction) is invisible to VoiceOver.
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityRoleDescription() -> String? { "crop selection" }
+    override func accessibilityLabel() -> String? { "Crop selection" }
+
+    override func accessibilityValue() -> Any? {
+        guard sourcePixelSize.width > 0, sourcePixelSize.height > 0 else { return nil }
+        let w = Int((cropRect.width  * sourcePixelSize.width).rounded())
+        let h = Int((cropRect.height * sourcePixelSize.height).rounded())
+        let x = Int((cropRect.minX   * sourcePixelSize.width).rounded())
+        let y = Int((cropRect.minY   * sourcePixelSize.height).rounded())
+        return "\(w) by \(h) pixels, from \(x), \(y)"
+    }
+
+    override func accessibilityHelp() -> String? {
+        "Arrow keys move the selection, Shift-arrows resize it; hold Option for larger steps"
     }
 
     private func applied(handle: Handle, dx: Double, dy: Double, to c: CGRect) -> CGRect {

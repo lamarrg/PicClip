@@ -97,15 +97,18 @@ struct ToolbarView: View {
             Button { model.rotationAngle -= 90 } label: {
                 Image(systemName: "rotate.left")
             }
+            .accessibilityLabel("Rotate 90 degrees left")
             .help("Rotate 90° left")
 
             Button { model.rotationAngle += 90 } label: {
                 Image(systemName: "rotate.right")
             }
+            .accessibilityLabel("Rotate 90 degrees right")
             .help("Rotate 90° right")
 
             Slider(value: $model.rotationAngle, in: -180...180)
                 .frame(width: 120)
+                .accessibilityLabel("Rotation angle")
                 .help("Free rotation (–180° to +180°)")
 
             HStack(spacing: 1) {
@@ -114,6 +117,7 @@ struct ToolbarView: View {
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
                     .frame(width: 52)
+                    .accessibilityLabel("Rotation angle in degrees")
                     .help("Type a rotation angle in degrees (–180 to 180); decimals allowed")
                 Text("°")
                     .foregroundStyle(.secondary)
@@ -126,6 +130,7 @@ struct ToolbarView: View {
                 Image(systemName: "arrow.counterclockwise")
             }
             .disabled(model.rotationAngle == 0)
+            .accessibilityLabel("Reset rotation")
             .help("Reset rotation to 0°")
         }
     }
@@ -140,12 +145,14 @@ struct ToolbarView: View {
                 Image(systemName: "arrow.left.and.right.righttriangle.left.righttriangle.right")
             }
             .toggleStyle(.button)
+            .accessibilityLabel("Flip horizontal")
             .help("Flip horizontal")
 
             Toggle(isOn: $model.flipVertical) {
                 Image(systemName: "arrow.up.and.down.righttriangle.up.righttriangle.down")
             }
             .toggleStyle(.button)
+            .accessibilityLabel("Flip vertical")
             .help("Flip vertical")
         }
     }
@@ -167,6 +174,7 @@ struct ToolbarView: View {
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(width: 40)
+                .accessibilityLabel("Aspect ratio width")
                 .help("Aspect ratio width")
             Text(":").foregroundStyle(.secondary)
             TextField("", value: aspectHBinding, format: .number.grouping(.never))
@@ -174,12 +182,14 @@ struct ToolbarView: View {
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(width: 40)
+                .accessibilityLabel("Aspect ratio height")
                 .help("Aspect ratio height")
 
             Toggle(isOn: $model.aspectLocked) {
                 Image(systemName: model.aspectLocked ? "lock" : "lock.open")
             }
             .toggleStyle(.button)
+            .accessibilityLabel("Lock aspect ratio")
             .help(model.aspectLocked
                   ? "Aspect ratio locked — click to unlock (Free)"
                   : "Lock the crop to this width : height")
@@ -205,6 +215,7 @@ struct ToolbarView: View {
             } label: {
                 Image(systemName: "bookmark")
             }
+            .accessibilityLabel("Saved ratios")
             .help("Recall a saved ratio")
 
             Button {
@@ -213,6 +224,7 @@ struct ToolbarView: View {
                 Image(systemName: "plus")
             }
             .disabled(!model.canSaveCurrentRatio)
+            .accessibilityLabel("Save current ratio")
             .help("Save this width : height for later")
         }
     }

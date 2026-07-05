@@ -4,6 +4,9 @@ import AppKit
 struct CropOverlayView: NSViewRepresentable {
     @Binding var cropRect: CGRect
     let imageRect: CGRect
+    // Source image dimensions in pixels — lets the NSView describe the selection to VoiceOver
+    // in real output pixels. Display/crop math is unaffected.
+    var sourcePixelSize: CGSize = .zero
     var lockedAspect: CGFloat? = nil
     // When a rotation is applied the display image's aspect (and thus the normalized target
     // ratio `k`) shifts, so re-snapping a locked selection would make it jitter. Passed through
@@ -21,6 +24,7 @@ struct CropOverlayView: NSViewRepresentable {
         let view = CropNSView()
         view.imageRect = imageRect
         view.cropRect  = cropRect
+        view.sourcePixelSize = sourcePixelSize
         view.lockedAspect = lockedAspect
         view.rotationActive = rotationActive
         view.onCropChange = { context.coordinator.cropRect.wrappedValue = $0 }
@@ -35,6 +39,7 @@ struct CropOverlayView: NSViewRepresentable {
         context.coordinator.onDragStateChange = onDragStateChange
         nsView.imageRect = imageRect
         nsView.cropRect  = cropRect
+        nsView.sourcePixelSize = sourcePixelSize
         nsView.lockedAspect = lockedAspect
         nsView.rotationActive = rotationActive
         nsView.onZoom = onZoom

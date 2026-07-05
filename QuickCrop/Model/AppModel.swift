@@ -41,6 +41,12 @@ final class AppModel: ObservableObject {
     // UI state — when true the canvas shows the clean cropped result (crop overlay hidden)
     @Published var cleanPreview: Bool = false
 
+    // Export-in-flight state, shared by the export bar's Save… button and the File ▸ Save… (⌘S)
+    // menu command — both call `performSave`, so the spinner and disabled states stay consistent
+    // regardless of which one triggered the export.
+    @Published var isExporting = false
+    @Published var exportError: String?
+
     // Aspect-ratio lock for the crop selection. Free when `aspectLocked` is false; otherwise
     // the selection holds the `aspectW : aspectH` proportion. `savedRatios` persists across
     // launches so the user can recall ratios they use often.
@@ -62,6 +68,9 @@ final class AppModel: ObservableObject {
     }
 
     func loadImage(_ cgImage: CGImage, metadata: [String: Any] = [:]) {
+        // Replacing an already-open image silently destroys the whole editing session (crop,
+        // transform, effects) — the app's one unrecoverable action, so make it undoable.
+        if sourceImage != nil { registerReplaceImageUndo() }
         // Bake the EXIF orientation into the pixels so the image is upright on screen, then drop
         // the orientation/pixel-dimension tags from the metadata we carry into exports — otherwise
         // an EXIF-aware viewer would re-rotate the already-upright file. See applyOrientation /
@@ -240,6 +249,89 @@ final class AppModel: ObservableObject {
         }
         return try ImageExporter.encode(img, format: exportFormat,
                                         quality: jpegQuality, metadata: exportMetadata)
+    }
+
+    /// The full save flow (encode → save panel), shared by the export bar's Save… button and the
+    /// File ▸ Save… (⌘S) menu command so both behave identically.
+    func performSave(crop: CGRect) {
+        guard sourceImage != nil, !isExporting else { return }
+        isExporting = true
+        exportError = nil
+
+        Task { @MainActor in
+            defer { isExporting = false }
+            do {
+                guard let data = try encodedExportData(crop: crop) else { return }
+                SavePanelHandler.save(data: data, format: exportFormat)
+            } catch {
+                exportError = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: - Undo (image replacement)
+
+    // The window's UndoManager and a reader for the live crop rect, both wired by ContentView —
+    // AppModel can't reach either itself (the undo manager belongs to the window; the crop lives
+    // in the separate CropState). Absent in unit tests, where the registration is a no-op.
+    weak var undoManager: UndoManager?
+    var currentCropRect: (() -> CGRect)?
+
+    // Set by an undo restore just before `imageGeneration` bumps; ContentView's generation
+    // observer applies it to the crop selection (instead of the full-frame reset) and clears it.
+    var pendingCropRect: CGRect?
+
+    /// Everything `loadImage` destroys: the source, its metadata, the transform/effect settings,
+    /// and the crop selection.
+    private struct EditState {
+        var image: CGImage
+        var metadata: [String: Any]
+        var rotation: Double, flipH: Bool, flipV: Bool, scale: Double
+        var sharpen: Double, grayscale: Double, sepia: Double
+        var red: Double, green: Double, blue: Double
+        var crop: CGRect?
+    }
+
+    private func captureEditState() -> EditState? {
+        guard let img = sourceImage else { return nil }
+        return EditState(image: img, metadata: sourceMetadata,
+                         rotation: rotationAngle, flipH: flipHorizontal, flipV: flipVertical,
+                         scale: scaleFactor, sharpen: sharpenAmount, grayscale: grayscaleAmount,
+                         sepia: sepiaAmount, red: redMultiplier, green: greenMultiplier,
+                         blue: blueMultiplier, crop: currentCropRect?())
+    }
+
+    /// Registers an undo (Edit ▸ Undo Replace Image, ⌘Z) that restores the pre-replacement
+    /// session. Called by `loadImage` only when an image is already open.
+    private func registerReplaceImageUndo() {
+        guard let snapshot = captureEditState() else { return }
+        undoManager?.registerUndo(withTarget: self) { model in
+            Task { @MainActor in
+                // Re-registering from inside the handler is the standard UndoManager pattern:
+                // while undoing, this registration lands on the redo stack (and vice versa).
+                model.registerReplaceImageUndo()
+                model.restore(snapshot)
+            }
+        }
+        undoManager?.setActionName("Replace Image")
+    }
+
+    private func restore(_ s: EditState) {
+        sourceImage = s.image
+        sourceMetadata = s.metadata
+        rotationAngle = s.rotation
+        flipHorizontal = s.flipH
+        flipVertical = s.flipV
+        scaleFactor = s.scale
+        sharpenAmount = s.sharpen
+        grayscaleAmount = s.grayscale
+        sepiaAmount = s.sepia
+        redMultiplier = s.red
+        greenMultiplier = s.green
+        blueMultiplier = s.blue
+        cleanPreview = false
+        pendingCropRect = s.crop
+        imageGeneration += 1   // views reset for the restored image; crop comes from pendingCropRect
     }
 
     // MARK: - Aspect ratios

@@ -10,6 +10,9 @@ struct ContentView: View {
     // observes cropState to keep the live px readout updating.
     let cropState: CropState
     @State private var isDropTargeted = false
+    // The window's undo manager — handed to the model so replacing an image (the one
+    // destructive, session-wiping action) registers an undo. See AppModel's undo section.
+    @Environment(\.undoManager) private var undoManager
 
     // View-only zoom of the working canvas (separate from the output Scale). 1.0 = fit-to-canvas.
     // `pan` is the canvas-point offset of the zoomed image, clamped so it can't reveal empty
@@ -44,8 +47,18 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 650)
+        .onAppear {
+            // Wire the model's undo support: the window's UndoManager and a reader for the
+            // live crop rect (which lives in CropState, out of the model's reach).
+            model.undoManager = undoManager
+            model.currentCropRect = { cropState.rect }
+        }
         .onChange(of: model.imageGeneration) { _ in
-            cropState.rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            model.undoManager = undoManager   // keep fresh across window lifecycle; cheap
+            // A fresh load resets to the full frame; an undo restore carries the prior
+            // selection in via pendingCropRect.
+            cropState.rect = model.pendingCropRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+            model.pendingCropRect = nil
             zoom = 1; pan = .zero
         }
     }
@@ -59,6 +72,7 @@ struct ContentView: View {
                 .font(.caption)
             Slider(value: $model.scaleFactor, in: 0.1...4.0)
                 .frame(width: 160)
+                .accessibilityLabel("Scale")
             Text("\(Int(model.scaleFactor * 100))%")
                 .monospacedDigit()
                 .frame(width: 44, alignment: .trailing)
@@ -103,6 +117,9 @@ struct ContentView: View {
                             .position(x: displayed.midX, y: displayed.midY)
                         if imgSize != nil {
                             CropOverlayView(cropRect: cropBinding, imageRect: displayed,
+                                            sourcePixelSize: model.sourceImage.map {
+                                                CGSize(width: $0.width, height: $0.height)
+                                            } ?? .zero,
                                             lockedAspect: model.aspectRatioValue.map { CGFloat($0) },
                                             rotationActive: model.rotationAngle != 0,
                                             onDragStateChange: { cropState.isDragging = $0 },
@@ -147,6 +164,19 @@ struct ContentView: View {
                     zoomControls(canvas: geo.size, fit: fit)
                 }
             }
+            // Publishes the zoom actions to the menu bar (View ▸ Zoom In/Out/Fit — see
+            // CanvasZoomCommands). Scene-scoped, so the commands reach this @State without
+            // moving it out of the view.
+            .focusedSceneValue(\.canvasZoom, CanvasZoomActions(
+                zoomIn:  { setZoom(zoom * Self.zoomStep, anchor: nil, canvas: geo.size, fit: fit) },
+                zoomOut: { setZoom(zoom / Self.zoomStep, anchor: nil, canvas: geo.size, fit: fit) },
+                fit:     { zoom = 1; pan = .zero },
+                canZoomIn:  model.sourceImage != nil && !model.cleanPreview
+                            && zoom < Self.maxZoom - 0.001,
+                canZoomOut: model.sourceImage != nil && !model.cleanPreview
+                            && zoom > Self.minZoom + 0.001,
+                canFit:     model.sourceImage != nil && !model.cleanPreview
+                            && (zoom != 1 || pan != .zero)))
         }
         // A small inset so the canvas (and the crop overlay, which is positioned from the
         // GeometryReader's size) doesn't butt right up against the toolbar/scale-bar dividers.
@@ -178,14 +208,19 @@ struct ContentView: View {
                 Image(systemName: "minus.magnifyingglass")
             }
             .disabled(zoom <= Self.minZoom + 0.001)
+            .accessibilityLabel("Zoom out")
+            .help("Zoom out")
             Text("\(Int((zoom * 100).rounded()))%")
                 .font(.caption).monospacedDigit().frame(width: 42)
             Button { setZoom(zoom * Self.zoomStep, anchor: nil, canvas: canvas, fit: fit) } label: {
                 Image(systemName: "plus.magnifyingglass")
             }
             .disabled(zoom >= Self.maxZoom - 0.001)
+            .accessibilityLabel("Zoom in")
+            .help("Zoom in")
             Button("Fit") { zoom = 1; pan = .zero }
                 .disabled(zoom == 1 && pan == .zero)
+                .help("Fit to window")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -215,10 +250,35 @@ private struct CanvasImage: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         if let img = model.processedDisplayImage() {
-            Image(img, scale: 1.0, label: Text(""))
+            Image(img, scale: 1.0, label: Text("Edited image"))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         }
+    }
+}
+
+// MARK: - View ▸ Zoom menu plumbing
+
+/// The canvas zoom actions + availability, published scene-wide so the View-menu commands
+/// (CanvasZoomCommands in QuickCropApp) can drive ContentView's @State zoom without the state
+/// moving out of the view. Rebuilt each layout pass — the closures capture the current
+/// canvas/fit geometry.
+struct CanvasZoomActions {
+    var zoomIn: () -> Void
+    var zoomOut: () -> Void
+    var fit: () -> Void
+    var canZoomIn: Bool
+    var canZoomOut: Bool
+    var canFit: Bool
+}
+
+extension FocusedValues {
+    var canvasZoom: CanvasZoomActions? {
+        get { self[CanvasZoomKey.self] }
+        set { self[CanvasZoomKey.self] = newValue }
+    }
+    private struct CanvasZoomKey: FocusedValueKey {
+        typealias Value = CanvasZoomActions
     }
 }
 
@@ -266,12 +326,14 @@ private struct OutputSizeFields: View {
             sizeBox {
                 TextField("", value: outputWidthBinding, format: .number.grouping(.never))
                     .textFieldStyle(.plain)
+                    .accessibilityLabel("Output width in pixels")
                     .help("Output width in pixels — sets the scale, keeping the crop's aspect ratio")
             }
             Text("×").foregroundStyle(.secondary)
             sizeBox {
                 TextField("", value: outputHeightBinding, format: .number.grouping(.never))
                     .textFieldStyle(.plain)
+                    .accessibilityLabel("Output height in pixels")
                     .help("Output height in pixels — sets the scale, keeping the crop's aspect ratio")
             }
             Text("px").foregroundStyle(.secondary).font(.caption)
