@@ -70,9 +70,10 @@ One-time prerequisites (interactive, tied to an Apple ID — not done by the scr
    name), and an app-specific password from appleid.apple.com. The signing identity
    and `--team-id` in `notarize.sh` must match this cert.
 
-The bundle is a single statically-linked executable (libwebp + the local CQuantPNG
-package compile in; no nested frameworks/dylibs), so hardened runtime needs no
-entitlements file.
+The bundle is a single statically-linked executable (libwebp compiles in; no nested
+frameworks/dylibs). `notarize.sh` signs it with the App Sandbox entitlements
+(`QuickCrop/QuickCrop.entitlements`) — a bare re-sign would silently strip them, so
+verify after building: `codesign -d --entitlements :- QuickCrop.app`.
 
 ## Deployment target
 

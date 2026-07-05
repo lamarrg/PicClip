@@ -48,13 +48,11 @@ struct ExportPanel: View {
                     .accessibilityLabel("Maximum file size in kilobytes")
             }
 
-            // Shown only for formats that actually embed metadata. PNG-8 goes through the
-            // libimagequant quantizer, which writes none, so the toggle is hidden there.
-            if model.exportFormat.carriesMetadata {
-                Divider().frame(height: 20)
-                Toggle("Metadata", isOn: $model.includeMetadata)
-                    .help("Include EXIF/GPS metadata in the saved file. Turn off to strip location and camera info.")
-            }
+            // Every export format embeds metadata (ImageIO formats via destination props,
+            // WebP via WebPMux), so the toggle is always relevant.
+            Divider().frame(height: 20)
+            Toggle("Metadata", isOn: $model.includeMetadata)
+                .help("Include EXIF/GPS metadata in the saved file. Turn off to strip location and camera info.")
 
             Spacer()
 

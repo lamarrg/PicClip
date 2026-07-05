@@ -28,32 +28,6 @@ final class ImagingCoreTests: XCTestCase {
         )!
     }
 
-    /// A many-colored gradient (tens of thousands of distinct colors), so quantizing to ≤256
-    /// colors measurably shrinks the file vs a lossless PNG.
-    static func makeGradientImage(width: Int = 256, height: Int = 256) -> CGImage {
-        let bytesPerRow = width * 4
-        var pixels = [UInt8](repeating: 255, count: height * bytesPerRow)
-        for y in 0..<height {
-            for x in 0..<width {
-                let i = y * bytesPerRow + x * 4
-                pixels[i]   = UInt8(x & 0xFF)
-                pixels[i+1] = UInt8(y & 0xFF)
-                pixels[i+2] = UInt8((x &+ y) & 0xFF)
-                pixels[i+3] = 255
-            }
-        }
-        let provider = CGDataProvider(data: Data(pixels) as CFData)!
-        return CGImage(
-            width: width, height: height,
-            bitsPerComponent: 8, bitsPerPixel: 32,
-            bytesPerRow: bytesPerRow,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-            provider: provider,
-            decode: nil, shouldInterpolate: false,
-            intent: .defaultIntent
-        )!
-    }
 
     // MARK: - ViewGeometry
 
@@ -529,73 +503,6 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(result.image?.width,  80)
         XCTAssertEqual(result.image?.height, 60)
         XCTAssertGreaterThan(result.byteCount, 100)
-    }
-
-    func testLossyPNG_producesIndexedPNG_andDecodes() throws {
-        // PNG-8 goes through the CQuantPNG (libimagequant + libspng) seam, not ImageExporter.
-        let img   = Self.makeGradientImage(width: 256, height: 256)
-        let lossy = try LossyPNGEncoder.encode(img, quality: 0.8)
-
-        // Valid PNG signature (0x89 'P' 'N' 'G').
-        XCTAssertGreaterThan(lossy.count, 100)
-        XCTAssertEqual(lossy[0], 0x89)
-        XCTAssertEqual(lossy[1], UInt8(ascii: "P"))
-        XCTAssertEqual(lossy[2], UInt8(ascii: "N"))
-        XCTAssertEqual(lossy[3], UInt8(ascii: "G"))
-
-        // The IHDR color-type byte (offset 25) must be 3 = indexed/palette — the deterministic proof
-        // that quantization happened. A lossless CGImageDestination PNG is truecolor (type 2/6), so
-        // this is what distinguishes PNG-8 from plain PNG. (Comparing byte sizes is image-dependent:
-        // a smooth gradient compresses *better* losslessly than as a dithered palette, so size is
-        // not a reliable invariant.)
-        XCTAssertEqual(lossy[25], 3, "PNG-8 output should be an indexed/palette PNG (IHDR color type 3)")
-
-        // Decodes via ImageIO at the original dimensions.
-        let decoded = ImageExporter.decode(lossy)
-        XCTAssertNotNil(decoded)
-        XCTAssertEqual(decoded?.width,  256)
-        XCTAssertEqual(decoded?.height, 256)
-    }
-
-    func testLossyPNG_qualityDialChangesPalette() throws {
-        // The real dial: a lower quality must produce a smaller palette than a higher one. Proven by
-        // counting distinct colors in the decoded result (dithering only reuses palette colors, so
-        // distinct colors ≤ palette size).
-        let img  = Self.makeGradientImage(width: 128, height: 128)
-        let low  = try LossyPNGEncoder.encode(img, quality: 0.12)
-        let high = try LossyPNGEncoder.encode(img, quality: 1.0)
-        XCTAssertEqual(low[25],  3)   // both indexed PNGs
-        XCTAssertEqual(high[25], 3)
-
-        let lowColors  = Self.distinctColors(in: ImageExporter.decode(low))
-        let highColors = Self.distinctColors(in: ImageExporter.decode(high))
-        XCTAssertLessThan(lowColors, highColors,
-            "low-quality PNG-8 should use fewer palette colors (\(lowColors)) than high (\(highColors))")
-        XCTAssertLessThanOrEqual(lowColors, 64, "low quality should yield a small palette, got \(lowColors)")
-    }
-
-    /// Count the distinct RGBA colors in a decoded image (used to prove the PNG-8 palette shrank).
-    static func distinctColors(in image: CGImage?) -> Int {
-        guard let image else { return -1 }
-        let w = image.width, h = image.height
-        let bpr = w * 4
-        var px = [UInt8](repeating: 0, count: h * bpr)
-        px.withUnsafeMutableBytes { raw in
-            if let ctx = CGContext(data: raw.baseAddress, width: w, height: h,
-                                   bitsPerComponent: 8, bytesPerRow: bpr,
-                                   space: CGColorSpaceCreateDeviceRGB(),
-                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-                ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-            }
-        }
-        var set = Set<UInt32>()
-        var i = 0
-        while i < px.count {
-            set.insert((UInt32(px[i]) << 24) | (UInt32(px[i+1]) << 16)
-                       | (UInt32(px[i+2]) << 8) | UInt32(px[i+3]))
-            i += 4
-        }
-        return set.count
     }
 
     func testTargetSizeJPEG_resultBelowTarget() throws {

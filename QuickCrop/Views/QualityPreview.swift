@@ -121,33 +121,16 @@ struct QualityPreviewImage: View {
         let metadata = model.exportMetadata
 
         let outcome: (image: CGImage?, byteCount: Int?, error: String?)
-        if format == .pngLossy {
-            // PNG-8 quantizes via the CQuantPNG seam (libimagequant + libspng) — a pure, UI-free
-            // function, so it runs off the main thread like the other formats. Encode → decode back
-            // so the preview shows the real quantized result and its file size.
-            outcome = await Task.detached(priority: .userInitiated) {
-                do {
-                    let data = try LossyPNGEncoder.encode(img, quality: quality)
-                    guard let decoded = ImageExporter.decode(data) else {
-                        return (nil, data.count, "Couldn't decode the encoded preview.")
-                    }
-                    return (decoded, data.count, nil)
-                } catch {
-                    return (nil, nil, error.localizedDescription)
-                }
-            }.value
-        } else {
-            outcome = await Task.detached(priority: .userInitiated) {
-                do {
-                    let r = try ImageExporter.encodeAndDecode(img, format: format, quality: quality,
-                                                              targetBytes: targetBytes, metadata: metadata)
-                    if r.image == nil { return (nil, r.byteCount, "Couldn't decode the encoded preview.") }
-                    return (r.image, r.byteCount, nil)
-                } catch {
-                    return (nil, nil, error.localizedDescription)
-                }
-            }.value
-        }
+        outcome = await Task.detached(priority: .userInitiated) {
+            do {
+                let r = try ImageExporter.encodeAndDecode(img, format: format, quality: quality,
+                                                          targetBytes: targetBytes, metadata: metadata)
+                if r.image == nil { return (nil, r.byteCount, "Couldn't decode the encoded preview.") }
+                return (r.image, r.byteCount, nil)
+            } catch {
+                return (nil, nil, error.localizedDescription)
+            }
+        }.value
 
         if Task.isCancelled { return }
         preview.image = outcome.image
