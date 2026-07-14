@@ -1,7 +1,0 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-  <rect x="0" y="0" width="1024" height="1024" fill="#BAE6FD"/>
-  <circle cx="520" cy="284" r="127" fill="#F59E0B"/>
-  <polygon points="0,1024 370,504 607,788 764,599 1024,1024" fill="#34D399"/>
-  <path d="M 142,268 V 142 H 268" fill="none" stroke="#0F172A" stroke-width="55" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 882,756 V 882 H 756" fill="none" stroke="#0F172A" stroke-width="55" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
