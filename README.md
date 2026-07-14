@@ -67,8 +67,11 @@ One-time prerequisites (interactive, tied to an Apple ID — not done by the scr
 
    Use the **Developer ID** team ID (find it with
    `security find-identity -v -p codesigning` — it's in parentheses after the cert
-   name), and an app-specific password from appleid.apple.com. The signing identity
-   and `--team-id` in `notarize.sh` must match this cert.
+   name), and an app-specific password from appleid.apple.com.
+3. `cp notarize.local.sh.example notarize.local.sh`, then fill in `IDENTITY` (the
+   full cert string from `security find-identity`) and `PROFILE` (the profile name
+   from step 2). `notarize.local.sh` is gitignored — your name and Team ID never get
+   committed or pushed.
 
 The bundle is a single statically-linked executable (libwebp compiles in; no nested
 frameworks/dylibs). `notarize.sh` signs it with the App Sandbox entitlements

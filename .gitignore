@@ -26,3 +26,6 @@ Icon
 
 # Claude Code project docs
 docs/
+
+# Machine-specific signing identity (name/Team ID) - never committed
+notarize.local.sh

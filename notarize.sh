@@ -7,14 +7,26 @@
 #   ./notarize.sh            # clean Release build, then sign + notarize + staple
 #   ./notarize.sh --no-build # reuse the already-built Release product
 #
-# One-time prerequisites (already done):
-#   - "Developer ID Application: Lamar Greene (2H5QQ8S295)" cert in the keychain
-#   - notarytool profile stored:  xcrun notarytool store-credentials "QuickCrop-notary" ...
+# One-time prerequisites:
+#   - A "Developer ID Application" cert in the keychain (see README)
+#   - A notarytool profile stored via `xcrun notarytool store-credentials` (see README)
+#   - notarize.local.sh in this directory (gitignored, never committed) setting
+#     IDENTITY + PROFILE for your own cert - copy notarize.local.sh.example to start
 
 set -euo pipefail
 
-IDENTITY="Developer ID Application: Lamar Greene (2H5QQ8S295)"
-PROFILE="QuickCrop-notary"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+LOCAL_CONFIG="$SCRIPT_DIR/notarize.local.sh"
+if [[ ! -f "$LOCAL_CONFIG" ]]; then
+  echo "ERROR: $LOCAL_CONFIG not found." >&2
+  echo "Copy notarize.local.sh.example to notarize.local.sh and fill in your own signing identity/profile." >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+source "$LOCAL_CONFIG"
+: "${IDENTITY:?IDENTITY not set in notarize.local.sh}"
+: "${PROFILE:?PROFILE not set in notarize.local.sh}"
+
 BUNDLE_ID="com.personal.quickcrop"
 DERIVED="build/DerivedData"
 BUILT_APP="$DERIVED/Build/Products/Release/QuickCrop.app"
@@ -22,7 +34,7 @@ DIST_APP="QuickCrop.app"          # signed app left at repo root
 DIST_ZIP="QuickCrop.zip"          # final, sendable zip (notarized + stapled)
 SUBMIT_ZIP="QuickCrop-submit.zip" # temp zip for the notary upload
 
-cd "$(dirname "$0")"
+cd "$SCRIPT_DIR"
 
 # 1. Build (unless --no-build)
 if [[ "${1:-}" != "--no-build" ]]; then

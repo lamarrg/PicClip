@@ -1,0 +1,8 @@
+#!/bin/bash
+# Copy this file to notarize.local.sh (gitignored - never commit the real one)
+# and fill in your own Developer ID identity + notarytool profile name.
+#
+# Find your identity string with: security find-identity -v -p codesigning
+
+IDENTITY="Developer ID Application: Your Name (TEAMID1234)"
+PROFILE="YourNotarytoolProfileName"
