@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "EB0147D99394A73961D125E7"
-               BuildableName = "QuickCrop.app"
-               BlueprintName = "QuickCrop"
-               ReferencedContainer = "container:QuickCrop.xcodeproj">
+               BlueprintIdentifier = "3B3F40BD86F903AD77F55675"
+               BuildableName = "PicClip.app"
+               BlueprintName = "PicClip"
+               ReferencedContainer = "container:PicClip.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -29,10 +29,10 @@
             buildForAnalyzing = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "EE159AE92204F7CDEA64B92E"
-               BuildableName = "QuickCropTests.xctest"
-               BlueprintName = "QuickCropTests"
-               ReferencedContainer = "container:QuickCrop.xcodeproj">
+               BlueprintIdentifier = "CE81E7DD49F402C9A93FB4D2"
+               BuildableName = "PicClipTests.xctest"
+               BlueprintName = "PicClipTests"
+               ReferencedContainer = "container:PicClip.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -46,10 +46,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "EB0147D99394A73961D125E7"
-            BuildableName = "QuickCrop.app"
-            BlueprintName = "QuickCrop"
-            ReferencedContainer = "container:QuickCrop.xcodeproj">
+            BlueprintIdentifier = "3B3F40BD86F903AD77F55675"
+            BuildableName = "PicClip.app"
+            BlueprintName = "PicClip"
+            ReferencedContainer = "container:PicClip.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -58,10 +58,10 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "EE159AE92204F7CDEA64B92E"
-               BuildableName = "QuickCropTests.xctest"
-               BlueprintName = "QuickCropTests"
-               ReferencedContainer = "container:QuickCrop.xcodeproj">
+               BlueprintIdentifier = "CE81E7DD49F402C9A93FB4D2"
+               BuildableName = "PicClipTests.xctest"
+               BlueprintName = "PicClipTests"
+               ReferencedContainer = "container:PicClip.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -82,10 +82,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "EB0147D99394A73961D125E7"
-            BuildableName = "QuickCrop.app"
-            BlueprintName = "QuickCrop"
-            ReferencedContainer = "container:QuickCrop.xcodeproj">
+            BlueprintIdentifier = "3B3F40BD86F903AD77F55675"
+            BuildableName = "PicClip.app"
+            BlueprintName = "PicClip"
+            ReferencedContainer = "container:PicClip.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
       <CommandLineArguments>
@@ -101,10 +101,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "EB0147D99394A73961D125E7"
-            BuildableName = "QuickCrop.app"
-            BlueprintName = "QuickCrop"
-            ReferencedContainer = "container:QuickCrop.xcodeproj">
+            BlueprintIdentifier = "3B3F40BD86F903AD77F55675"
+            BuildableName = "PicClip.app"
+            BlueprintName = "PicClip"
+            ReferencedContainer = "container:PicClip.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

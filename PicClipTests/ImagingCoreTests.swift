@@ -1,6 +1,6 @@
 import XCTest
 import ImageIO
-@testable import QuickCrop
+@testable import PicClip
 
 final class ImagingCoreTests: XCTestCase {
 
@@ -422,10 +422,10 @@ final class ImagingCoreTests: XCTestCase {
         let img = Self.makeTestImage()
         let metadata: [String: Any] = [
             kCGImagePropertyExifDictionary as String: [
-                kCGImagePropertyExifUserComment as String: "QuickCropTest",
+                kCGImagePropertyExifUserComment as String: "PicClipTest",
             ],
             kCGImagePropertyTIFFDictionary as String: [
-                kCGImagePropertyTIFFMake as String: "QuickCrop",
+                kCGImagePropertyTIFFMake as String: "PicClip",
             ],
         ]
         let data = try ImageExporter.encode(img, format: .webp, quality: 0.8, metadata: metadata)
@@ -446,9 +446,9 @@ final class ImagingCoreTests: XCTestCase {
             CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [String: Any]
         )
         let tiff = try XCTUnwrap(props[kCGImagePropertyTIFFDictionary as String] as? [String: Any])
-        XCTAssertEqual(tiff[kCGImagePropertyTIFFMake as String] as? String, "QuickCrop")
+        XCTAssertEqual(tiff[kCGImagePropertyTIFFMake as String] as? String, "PicClip")
         let exif = try XCTUnwrap(props[kCGImagePropertyExifDictionary as String] as? [String: Any])
-        XCTAssertEqual(exif[kCGImagePropertyExifUserComment as String] as? String, "QuickCropTest")
+        XCTAssertEqual(exif[kCGImagePropertyExifUserComment as String] as? String, "PicClipTest")
     }
 
     func testEncode_webp_noMetadata_hasNoExifChunk() throws {

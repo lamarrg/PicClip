@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# notarize.sh - build, Developer-ID sign, notarize, and staple QuickCrop
+# notarize.sh - build, Developer-ID sign, notarize, and staple PicClip
 # so it opens with a plain double-click on any Mac (no Gatekeeper bypass).
 #
 # Usage:
@@ -27,19 +27,19 @@ source "$LOCAL_CONFIG"
 : "${IDENTITY:?IDENTITY not set in notarize.local.sh}"
 : "${PROFILE:?PROFILE not set in notarize.local.sh}"
 
-BUNDLE_ID="com.personal.quickcrop"
+BUNDLE_ID="com.personal.picclip"
 DERIVED="build/DerivedData"
-BUILT_APP="$DERIVED/Build/Products/Release/QuickCrop.app"
-DIST_APP="QuickCrop.app"          # signed app left at repo root
-DIST_ZIP="QuickCrop.zip"          # final, sendable zip (notarized + stapled)
-SUBMIT_ZIP="QuickCrop-submit.zip" # temp zip for the notary upload
+BUILT_APP="$DERIVED/Build/Products/Release/PicClip.app"
+DIST_APP="PicClip.app"          # signed app left at repo root
+DIST_ZIP="PicClip.zip"          # final, sendable zip (notarized + stapled)
+SUBMIT_ZIP="PicClip-submit.zip" # temp zip for the notary upload
 
 cd "$SCRIPT_DIR"
 
 # 1. Build (unless --no-build)
 if [[ "${1:-}" != "--no-build" ]]; then
   echo "==> Building Release..."
-  xcodebuild -project QuickCrop.xcodeproj -scheme QuickCrop \
+  xcodebuild -project PicClip.xcodeproj -scheme PicClip \
     -configuration Release -derivedDataPath "$DERIVED" \
     build | tail -3
 fi
@@ -60,7 +60,7 @@ ditto "$BUILT_APP" "$DIST_APP"
 #    get-task-allow into the Developer ID signature and fail notarization.
 echo "==> Signing with Developer ID + hardened runtime + sandbox entitlements ..."
 codesign --force --options runtime --timestamp \
-  --entitlements QuickCrop/QuickCrop.entitlements \
+  --entitlements PicClip/PicClip.entitlements \
   --sign "$IDENTITY" "$DIST_APP"
 codesign --verify --strict --verbose=2 "$DIST_APP"
 

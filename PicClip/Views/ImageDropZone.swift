@@ -95,7 +95,7 @@ struct ImageDropZone: View {
     @MainActor
     static func loadImage(from url: URL, into model: AppModel) {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            showLoadError("“\(url.lastPathComponent)” isn't an image QuickCrop can read.")
+            showLoadError("“\(url.lastPathComponent)” isn't an image PicClip can read.")
             return
         }
         guard declaredPixelsAcceptable(source) else {

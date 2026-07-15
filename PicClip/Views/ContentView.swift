@@ -260,7 +260,7 @@ private struct CanvasImage: View {
 // MARK: - View ▸ Zoom menu plumbing
 
 /// The canvas zoom actions + availability, published scene-wide so the View-menu commands
-/// (CanvasZoomCommands in QuickCropApp) can drive ContentView's @State zoom without the state
+/// (CanvasZoomCommands in PicClipApp) can drive ContentView's @State zoom without the state
 /// moving out of the view. Rebuilt each layout pass — the closures capture the current
 /// canvas/fit geometry.
 struct CanvasZoomActions {

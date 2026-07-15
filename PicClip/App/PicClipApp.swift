@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct QuickCropApp: App {
+struct PicClipApp: App {
     @StateObject private var model = AppModel()
     @StateObject private var cropState = CropState()
 

@@ -12,9 +12,9 @@
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>com.personal.quickcrop</string>
+    <string>com.personal.picclip</string>
     <key>CFBundleName</key>
-    <string>QuickCrop</string>
+    <string>PicClip</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

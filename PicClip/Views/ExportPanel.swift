@@ -76,7 +76,7 @@ struct ExportPanel: View {
                     }
             }
             .disabled(model.sourceImage == nil || model.isExporting)
-            // ⌘S lives on the File ▸ Save… menu item (QuickCropApp), which calls the same
+            // ⌘S lives on the File ▸ Save… menu item (PicClipApp), which calls the same
             // model.performSave — a second shortcut here would lose the key-equivalent race.
 
             DragToExportButton(cropState: cropState)

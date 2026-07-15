@@ -1,4 +1,4 @@
-# QuickCrop
+# PicClip
 
 Native macOS image cropping app for Apple Silicon. Reimplements the core loop of
 EasyCrop (Yellow Mug Software, 2014): drop an image → crop / rotate / resize → export.
@@ -14,21 +14,21 @@ Not a pixel-faithful clone — a functional reimplementation of the essential wo
 
 ```bash
 xcodegen generate
-open QuickCrop.xcodeproj
+open PicClip.xcodeproj
 ```
 
 Or headless:
 
 ```bash
-xcodebuild -project QuickCrop.xcodeproj -scheme QuickCrop -configuration Release build
-# .app lands in build/Release/QuickCrop.app
-open build/Release/QuickCrop.app
+xcodebuild -project PicClip.xcodeproj -scheme PicClip -configuration Release build
+# .app lands in build/Release/PicClip.app
+open build/Release/PicClip.app
 ```
 
 ## Run tests
 
 ```bash
-xcodebuild -project QuickCrop.xcodeproj -scheme QuickCrop test \
+xcodebuild -project PicClip.xcodeproj -scheme PicClip test \
   -destination 'platform=macOS,arch=arm64'
 ```
 
@@ -50,7 +50,7 @@ double-click on any Mac — no right-click→Open, no "Open Anyway", no `xattr` 
 This builds Release, signs with **Developer ID Application** + hardened runtime + a
 secure timestamp, submits to Apple's notary service (waits for the verdict), staples
 the ticket (so it validates offline), verifies with `spctl`, and writes a sendable
-`QuickCrop.zip` (universal x86_64 + arm64). Notarization is **per-build** — re-run the
+`PicClip.zip` (universal x86_64 + arm64). Notarization is **per-build** — re-run the
 script after any code change you want to redistribute (~2–5 min, mostly Apple's queue).
 
 One-time prerequisites (interactive, tied to an Apple ID — not done by the script):
@@ -61,7 +61,7 @@ One-time prerequisites (interactive, tied to an Apple ID — not done by the scr
 2. A stored `notarytool` credential:
 
    ```bash
-   xcrun notarytool store-credentials "QuickCrop-notary" \
+   xcrun notarytool store-credentials "PicClip-notary" \
      --apple-id "<apple-id>" --team-id <TEAM_ID> --password "<app-specific-password>"
    ```
 
@@ -75,8 +75,8 @@ One-time prerequisites (interactive, tied to an Apple ID — not done by the scr
 
 The bundle is a single statically-linked executable (libwebp compiles in; no nested
 frameworks/dylibs). `notarize.sh` signs it with the App Sandbox entitlements
-(`QuickCrop/QuickCrop.entitlements`) — a bare re-sign would silently strip them, so
-verify after building: `codesign -d --entitlements :- QuickCrop.app`.
+(`PicClip/PicClip.entitlements`) — a bare re-sign would silently strip them, so
+verify after building: `codesign -d --entitlements :- PicClip.app`.
 
 ## Deployment target
 

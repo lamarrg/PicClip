@@ -1,4 +1,5 @@
 {
+  "originHash" : "b63ee5238ba85de674bf3eaf868803aa78de51b177ab9cbee8aac6f8941af75a",
   "pins" : [
     {
       "identity" : "libwebp-xcode",
@@ -10,5 +11,5 @@
       }
     }
   ],
-  "version" : 2
+  "version" : 3
 }

@@ -4,9 +4,9 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.personal.quickcroptests</string>
+    <string>com.personal.piccliptests</string>
     <key>CFBundleName</key>
-    <string>QuickCropTests</string>
+    <string>PicClipTests</string>
     <key>CFBundlePackageType</key>
     <string>BNDL</string>
     <key>CFBundleShortVersionString</key>

@@ -1,4 +1,4 @@
-name: QuickCrop
+name: PicClip
 options:
   bundleIdPrefix: com.personal
   deploymentTarget:
@@ -8,14 +8,14 @@ configs:
   Debug: debug
   Release: release
 schemes:
-  QuickCrop:
+  PicClip:
     build:
       targets:
-        QuickCrop: all
-        QuickCropTests: [testing]
+        PicClip: all
+        PicClipTests: [testing]
     test:
       targets:
-        - QuickCropTests
+        - PicClipTests
     run:
       config: Debug
     archive:
@@ -32,11 +32,11 @@ packages:
     url: https://github.com/SDWebImage/libwebp-Xcode.git
     from: "1.5.0"
 targets:
-  QuickCrop:
+  PicClip:
     type: application
     platform: macOS
     sources:
-      - path: QuickCrop
+      - path: PicClip
         excludes:
           - "**/*.md"
           - "**/*.entitlements"
@@ -45,20 +45,20 @@ targets:
         product: libwebp
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.personal.quickcrop
-        INFOPLIST_FILE: QuickCrop/Info.plist
-        CODE_SIGN_ENTITLEMENTS: QuickCrop/QuickCrop.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.picclip
+        INFOPLIST_FILE: PicClip/Info.plist
+        CODE_SIGN_ENTITLEMENTS: PicClip/PicClip.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_TESTABILITY: YES
-  QuickCropTests:
+  PicClipTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - QuickCropTests
+      - PicClipTests
     dependencies:
-      - target: QuickCrop
+      - target: PicClip
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.personal.quickcroptests
-        INFOPLIST_FILE: QuickCropTests/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.personal.piccliptests
+        INFOPLIST_FILE: PicClipTests/Info.plist
