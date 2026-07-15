@@ -9,6 +9,7 @@ Not a pixel-faithful clone — a functional reimplementation of the essential wo
 - macOS 13 (Ventura) or later, Apple Silicon
 - Xcode 15 or later
 - [xcodegen](https://github.com/yonaskolb/XcodeGen) — `brew install xcodegen`
+- [create-dmg](https://github.com/create-dmg/create-dmg) — `brew install create-dmg` (only needed to package a release via `notarize.sh`, not for building/running)
 
 ## Build & run
 
@@ -49,9 +50,10 @@ double-click on any Mac — no right-click→Open, no "Open Anyway", no `xattr` 
 
 This builds Release, signs with **Developer ID Application** + hardened runtime + a
 secure timestamp, submits to Apple's notary service (waits for the verdict), staples
-the ticket (so it validates offline), verifies with `spctl`, and writes a sendable
-`PicClip.zip` (universal x86_64 + arm64). Notarization is **per-build** — re-run the
-script after any code change you want to redistribute (~2–5 min, mostly Apple's queue).
+the ticket (so it validates offline), verifies with `spctl`, and packages a sendable,
+styled **`PicClip.dmg`** (universal x86_64 + arm64) — app icon + an Applications-folder
+alias, drag to install. Notarization is **per-build** — re-run the script after any code
+change you want to redistribute (~2–5 min, mostly Apple's queue).
 
 One-time prerequisites (interactive, tied to an Apple ID — not done by the script):
 

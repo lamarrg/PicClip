@@ -12,6 +12,7 @@
 #   - A notarytool profile stored via `xcrun notarytool store-credentials` (see README)
 #   - notarize.local.sh in this directory (gitignored, never committed) setting
 #     IDENTITY + PROFILE for your own cert - copy notarize.local.sh.example to start
+#   - create-dmg (brew install create-dmg) for the final packaging step
 
 set -euo pipefail
 
@@ -31,8 +32,9 @@ BUNDLE_ID="com.personal.picclip"
 DERIVED="build/DerivedData"
 BUILT_APP="$DERIVED/Build/Products/Release/PicClip.app"
 DIST_APP="PicClip.app"          # signed app left at repo root
-DIST_ZIP="PicClip.zip"          # final, sendable zip (notarized + stapled)
-SUBMIT_ZIP="PicClip-submit.zip" # temp zip for the notary upload
+DIST_DMG="PicClip.dmg"          # final, sendable disk image (notarized + stapled)
+SUBMIT_ZIP="PicClip-submit.zip" # temp zip for the notary upload (deleted after use)
+DMG_BACKGROUND="Art/dmg-background.png"
 
 cd "$SCRIPT_DIR"
 
@@ -87,10 +89,22 @@ mdimport "$DIST_APP" 2>/dev/null || true
 echo "==> Gatekeeper assessment:"
 spctl -a -vvv --type execute "$DIST_APP"
 
-# 7. Package the sendable zip
-echo "==> Packaging ${DIST_ZIP} ..."
-rm -f "$DIST_ZIP"
-ditto -c -k --keepParent "$DIST_APP" "$DIST_ZIP"
+# 7. Package the sendable, styled DMG (app icon + Applications alias, drag to install).
+#    The notarization ticket is already stapled to the .app itself (step 5), so the DMG
+#    wrapper needs no notarization of its own - Gatekeeper checks whatever gets launched.
+echo "==> Packaging ${DIST_DMG} ..."
+rm -f "$DIST_DMG"
+create-dmg \
+  --volname "PicClip" \
+  --background "$DMG_BACKGROUND" \
+  --window-size 660 400 \
+  --icon-size 128 \
+  --icon "$DIST_APP" 180 170 \
+  --hide-extension "$DIST_APP" \
+  --app-drop-link 480 170 \
+  --no-internet-enable \
+  "$DIST_DMG" \
+  "$DIST_APP"
 
 echo
-echo "DONE. ${DIST_ZIP} is notarized + stapled - friends can double-click to open."
+echo "DONE. ${DIST_DMG} is notarized + stapled - friends can double-click, drag to Applications."
