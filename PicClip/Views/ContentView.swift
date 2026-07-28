@@ -117,9 +117,9 @@ struct ContentView: View {
                             .position(x: displayed.midX, y: displayed.midY)
                         if imgSize != nil {
                             CropOverlayView(cropRect: cropBinding, imageRect: displayed,
-                                            sourcePixelSize: model.sourceImage.map {
-                                                CGSize(width: $0.width, height: $0.height)
-                                            } ?? .zero,
+                                            // The space the selection is measured in (rotated /
+                                            // flipped), so its spoken px value matches the readout.
+                                            sourcePixelSize: model.cropBaseSize ?? .zero,
                                             lockedAspect: model.aspectRatioValue.map { CGFloat($0) },
                                             rotationActive: model.rotationAngle != 0,
                                             onDragStateChange: { cropState.isDragging = $0 },
@@ -356,16 +356,19 @@ private struct OutputSizeFields: View {
     private var currentWidth: Int { currentOutputSize?.width ?? 0 }
     private var currentHeight: Int { currentOutputSize?.height ?? 0 }
     private var currentOutputSize: (width: Int, height: Int)? {
-        guard let img = model.sourceImage else { return nil }
-        return ViewGeometry.outputPixelSize(sourceWidth: img.width, sourceHeight: img.height,
+        guard let base = model.cropBaseSize else { return nil }
+        return ViewGeometry.outputPixelSize(sourceWidth: Int(base.width),
+                                            sourceHeight: Int(base.height),
                                             crop: cropState.rect, scale: model.scaleFactor)
     }
 
-    /// The crop's output size at 100% scale (source dims × normalized crop), nil with no image.
+    /// The crop's output size at 100% scale (the displayed image's dims × normalized crop), nil
+    /// with no image. Measured against `cropBaseSize`, not the raw source: the selection is drawn
+    /// on the rotated/flipped image, which is a different size once rotation is applied.
     private var baseOutputSize: (w: Double, h: Double)? {
-        guard let img = model.sourceImage else { return nil }
-        let w = Double(img.width)  * cropState.rect.width
-        let h = Double(img.height) * cropState.rect.height
+        guard let base = model.cropBaseSize else { return nil }
+        let w = Double(base.width)  * cropState.rect.width
+        let h = Double(base.height) * cropState.rect.height
         guard w > 0, h > 0 else { return nil }
         return (w, h)
     }

@@ -181,13 +181,19 @@ final class AppModel: ObservableObject {
 
     // MARK: - Export pipeline (shared by Save, drag-out, and the quality preview)
 
-    /// The full-resolution, export-ready image for a crop: crop → rotate → flip → resize-to-output
+    /// The full-resolution, export-ready image for a crop: rotate → flip → crop → resize-to-output
     /// → sharpen → RGB → grayscale → sepia. These are the exact pixels Save/Drag encode, and what
     /// the quality preview encodes then decodes back. Returns nil with no source image.
+    ///
+    /// Rotation and flip come FIRST because the crop rect is normalized against the *displayed*
+    /// image: the canvas fits `processedDisplayImage()` (already rotated and flipped) and hands
+    /// that rect to the crop overlay, so the selection the user drags is in rotated/flipped space.
+    /// Cropping first would cut a different region than the one on screen and — under an arbitrary
+    /// angle — rotate that crop into a larger bounding box whose corners are empty (the
+    /// transparent wedges that exported as white corners).
     func exportImage(crop: CGRect) -> CGImage? {
         guard let source = sourceImage else { return nil }
         var img = source
-        img = ImageProcessor.cropImage(img, to: crop) ?? img
         if rotationAngle != 0 {
             img = ImageProcessor.rotateImage(img, degrees: rotationAngle) ?? img
         }
@@ -195,7 +201,10 @@ final class AppModel: ObservableObject {
             img = ImageProcessor.flipImage(img, horizontal: flipHorizontal,
                                            vertical: flipVertical) ?? img
         }
-        img = resizedToOutput(img, source: source, crop: crop)
+        // The space the crop rect is measured against, captured before the crop consumes it.
+        let base = CGSize(width: img.width, height: img.height)
+        img = ImageProcessor.cropImage(img, to: crop) ?? img
+        img = resizedToOutput(img, base: base, crop: crop)
         if sharpenAmount > 0 {
             img = ImageProcessor.sharpenImage(img, amount: sharpenAmount) ?? img
         }
@@ -210,21 +219,27 @@ final class AppModel: ObservableObject {
         return img
     }
 
-    /// Size the cropped (and possibly rotated/flipped) image to the exact dimensions shown in the
-    /// size readout. With no rotation the image is resized straight to `ViewGeometry.outputPixelSize`,
-    /// correcting the sub-pixel drift that integer cropping + a float scale factor would otherwise
-    /// leave (so a locked 1000:300 lands on exactly 1000×300, matching the readout). Under an
-    /// arbitrary rotation the image has already been rotated to a different bounding box and the
-    /// readout is rotation-unaware (a documented quirk), so fall back to the uniform scale factor.
-    private func resizedToOutput(_ img: CGImage, source: CGImage, crop: CGRect) -> CGImage {
-        if rotationAngle != 0 {
-            guard scaleFactor != 1.0 else { return img }
-            return ImageProcessor.scaleImage(img, factor: scaleFactor) ?? img
-        }
-        let target = ViewGeometry.outputPixelSize(sourceWidth: source.width, sourceHeight: source.height,
+    /// Size the cropped image to the exact dimensions shown in the size readout: the crop's share
+    /// of `base` (the rotated/flipped image the selection was drawn on) times the scale factor.
+    /// Resizing to that explicit target corrects the sub-pixel drift integer cropping + a float
+    /// scale factor would otherwise leave, so a locked 1000:300 lands on exactly 1000×300.
+    /// `base` is the same space the readout measures, so file dimensions match it under rotation
+    /// too — see `cropBaseSize`.
+    private func resizedToOutput(_ img: CGImage, base: CGSize, crop: CGRect) -> CGImage {
+        let target = ViewGeometry.outputPixelSize(sourceWidth: Int(base.width),
+                                                  sourceHeight: Int(base.height),
                                                   crop: crop, scale: scaleFactor)
         guard img.width != target.width || img.height != target.height else { return img }
         return ImageProcessor.resize(img, toWidth: target.width, height: target.height) ?? img
+    }
+
+    /// The pixel size of the image the normalized crop rect is measured against — the source with
+    /// rotation and flip applied, i.e. exactly what the canvas displays and the crop overlay sits
+    /// on. The size readout and the export pipeline both measure the crop against this, so the
+    /// readout matches the saved file at any rotation. (Effects never change dimensions, so the
+    /// memoized display render is a safe source for it.) Nil with no image loaded.
+    var cropBaseSize: CGSize? {
+        processedDisplayImage().map { CGSize(width: $0.width, height: $0.height) }
     }
 
     /// Metadata to embed on export, honoring the include/strip toggle.

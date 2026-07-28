@@ -289,32 +289,6 @@ final class ImagingCoreTests: XCTestCase {
         XCTAssertEqual(result?.height, 60)
     }
 
-    // MARK: - ImageProcessor.scaleImage (added M6)
-
-    func testScaleImage_half() {
-        let source = Self.makeTestImage(width: 100, height: 60)
-        let scaled = ImageProcessor.scaleImage(source, factor: 0.5)
-        XCTAssertNotNil(scaled)
-        XCTAssertEqual(scaled?.width,  50)
-        XCTAssertEqual(scaled?.height, 30)
-    }
-
-    func testScaleImage_double() {
-        let source = Self.makeTestImage(width: 50, height: 40)
-        let scaled = ImageProcessor.scaleImage(source, factor: 2.0)
-        XCTAssertNotNil(scaled)
-        XCTAssertEqual(scaled?.width,  100)
-        XCTAssertEqual(scaled?.height, 80)
-    }
-
-    func testScaleImage_identity() {
-        let source = Self.makeTestImage(width: 80, height: 60)
-        let scaled = ImageProcessor.scaleImage(source, factor: 1.0)
-        XCTAssertNotNil(scaled)
-        XCTAssertEqual(scaled?.width,  80)
-        XCTAssertEqual(scaled?.height, 60)
-    }
-
     // MARK: - Effects (added M7)
 
     func testSharpenImage_returnsImage() {
@@ -631,5 +605,158 @@ final class ImagingCoreTests: XCTestCase {
         // No rotation, no flip, all effects at defaults → no Core Image render at all.
         XCTAssertTrue(model.processedDisplayImage() === source,
             "With no edits the display image should be the source itself")
+    }
+
+    // MARK: - Export pipeline: the crop applies to the *displayed* (rotated/flipped) image
+
+    // The canvas fits `processedDisplayImage()` — the source with rotation and flip already
+    // applied — and hands that rect to the crop overlay, so the normalized crop rect the user
+    // drags is in ROTATED/FLIPPED space. Export must therefore rotate and flip before cropping.
+    // Cropping first (the old order) both cut the wrong region and, under an arbitrary angle,
+    // rotated the crop into a larger bounding box whose corners were empty — the transparent
+    // wedges that showed up as white corners in an exported JPEG.
+
+    @MainActor
+    func testExport_cropAppliesToTheRotatedImage_notTheSource() throws {
+        // 180° is exact (no resampling, same dimensions) and direction-independent: the rotated
+        // image's top-left quadrant is the source's bottom-right. Selecting the top-left quadrant
+        // on screen must therefore export the source's BOTTOM-RIGHT color.
+        let model = AppModel()
+        model.loadImage(Self.makeQuadrantImage(width: 100, height: 100))
+        model.rotationAngle = 180
+
+        let topLeft = CGRect(x: 0, y: 0, width: 0.5, height: 0.5)
+        let out = try XCTUnwrap(model.exportImage(crop: topLeft))
+
+        let px = Self.rgba(of: out, atNormalized: CGPoint(x: 0.5, y: 0.5))
+        XCTAssertEqual([px.r, px.g, px.b], Self.quadrantBottomRight,
+            "Selecting the top-left quadrant of the rotated image must export the source's "
+            + "bottom-right quadrant; got r\(px.r) g\(px.g) b\(px.b)")
+    }
+
+    @MainActor
+    func testExport_cropAppliesToTheFlippedImage_notTheSource() throws {
+        // Same class of bug for flip: mirroring after the crop cuts the mirror-image region.
+        // Flipped horizontally, the displayed top-left quadrant is the source's top-right.
+        let model = AppModel()
+        model.loadImage(Self.makeQuadrantImage(width: 100, height: 100))
+        model.flipHorizontal = true
+
+        let topLeft = CGRect(x: 0, y: 0, width: 0.5, height: 0.5)
+        let out = try XCTUnwrap(model.exportImage(crop: topLeft))
+
+        let px = Self.rgba(of: out, atNormalized: CGPoint(x: 0.5, y: 0.5))
+        XCTAssertEqual([px.r, px.g, px.b], Self.quadrantTopRight,
+            "Selecting the top-left quadrant of the flipped image must export the source's "
+            + "top-right quadrant; got r\(px.r) g\(px.g) b\(px.b)")
+    }
+
+    @MainActor
+    func testExport_arbitraryRotation_cropInsideContentHasNoEmptyPixels() throws {
+        // The reported bug: crop + a few degrees of rotation exported an image with empty
+        // (transparent → white in JPEG) wedges outside the picture. A selection sitting well
+        // inside the rotated content must produce pixels that are entirely opaque.
+        let model = AppModel()
+        model.loadImage(Self.makeQuadrantImage(width: 600, height: 800))
+        model.rotationAngle = -3
+
+        let inside = CGRect(x: 0.3, y: 0.2, width: 0.35, height: 0.6)
+        let out = try XCTUnwrap(model.exportImage(crop: inside))
+
+        let empty = Self.fullyTransparentFraction(of: out)
+        XCTAssertEqual(empty, 0, accuracy: 0.0001,
+            "A crop inside the rotated image must contain no empty pixels; \(empty * 100)% were")
+    }
+
+    @MainActor
+    func testExport_outputSizeMatchesReadout_underRotation() throws {
+        // The size readout measures the crop against `cropBaseSize` (the rotated image). The
+        // exported file must equal it exactly — previously export skipped the resize-to-target
+        // whenever a rotation was applied, so the file drifted from the readout by a pixel or two.
+        let model = AppModel()
+        model.loadImage(Self.makeQuadrantImage(width: 600, height: 800))
+        model.rotationAngle = 7
+
+        let crop = CGRect(x: 0.3, y: 0.2, width: 0.35, height: 0.4)
+        let base = try XCTUnwrap(model.cropBaseSize)
+        let readout = ViewGeometry.outputPixelSize(sourceWidth: Int(base.width),
+                                                   sourceHeight: Int(base.height),
+                                                   crop: crop, scale: model.scaleFactor)
+        let out = try XCTUnwrap(model.exportImage(crop: crop))
+
+        XCTAssertEqual(out.width,  readout.width,  "exported width must equal the readout")
+        XCTAssertEqual(out.height, readout.height, "exported height must equal the readout")
+    }
+
+    // MARK: - Pixel helpers
+
+    static let quadrantTopLeft:     [UInt8] = [220, 20, 20]
+    static let quadrantTopRight:    [UInt8] = [20, 220, 20]
+    static let quadrantBottomLeft:  [UInt8] = [20, 20, 220]
+    static let quadrantBottomRight: [UInt8] = [220, 220, 20]
+
+    /// An opaque image split into four differently-coloured quadrants (top-left origin), so a
+    /// crop can be identified by the colour it lands on.
+    static func makeQuadrantImage(width: Int = 100, height: Int = 100) -> CGImage {
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 255, count: height * bytesPerRow)
+        for row in 0..<height {
+            for col in 0..<width {
+                let top  = row < height / 2
+                let left = col < width / 2
+                let c = top ? (left ? quadrantTopLeft : quadrantTopRight)
+                            : (left ? quadrantBottomLeft : quadrantBottomRight)
+                let i = row * bytesPerRow + col * 4
+                pixels[i] = c[0]; pixels[i+1] = c[1]; pixels[i+2] = c[2]; pixels[i+3] = 255
+            }
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        return CGImage(
+            width: width, height: height,
+            bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil, shouldInterpolate: false,
+            intent: .defaultIntent
+        )!
+    }
+
+    /// Draw `img` into an RGBA buffer and hand it to `body` along with its dimensions.
+    private static func withPixels<T>(_ img: CGImage,
+                                      _ body: (UnsafeMutablePointer<UInt8>, Int, Int) -> T) -> T {
+        let w = img.width, h = img.height
+        var buf = [UInt8](repeating: 0, count: w * h * 4)
+        return buf.withUnsafeMutableBufferPointer { raw -> T in
+            let ctx = CGContext(data: raw.baseAddress, width: w, height: h,
+                                bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return body(raw.baseAddress!, w, h)
+        }
+    }
+
+    /// The pixel at a normalized point with a TOP-LEFT origin (matching the crop rect's space).
+    static func rgba(of img: CGImage,
+                     atNormalized p: CGPoint) -> (r: UInt8, g: UInt8, b: UInt8, a: UInt8) {
+        withPixels(img) { buf, w, h in
+            // CGContext's origin is bottom-left, so buffer row 0 is the image's bottom row.
+            let col = min(w - 1, max(0, Int(p.x * CGFloat(w))))
+            let row = min(h - 1, max(0, Int((1 - p.y) * CGFloat(h))))
+            let i = row * w * 4 + col * 4
+            return (buf[i], buf[i+1], buf[i+2], buf[i+3])
+        }
+    }
+
+    /// The fraction of pixels that are fully transparent — the empty area a rotation's bounding
+    /// box introduces outside the picture.
+    static func fullyTransparentFraction(of img: CGImage) -> Double {
+        withPixels(img) { buf, w, h in
+            var clear = 0
+            for i in stride(from: 3, to: w * h * 4, by: 4) where buf[i] == 0 { clear += 1 }
+            return Double(clear) / Double(w * h)
+        }
     }
 }
